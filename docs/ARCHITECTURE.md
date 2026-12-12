@@ -97,6 +97,7 @@ Implementation evidence reviewed 2026-11-26: `dobotkit 0.2.0` queues `move_to(..
 | `cad.py` | Parametric cell-cap STL and OpenSCAD |
 | `rack_cad.py` | Rack export dispatcher, legacy socket rack and shared footprint |
 | `lattice_rack.py` | Modular top supports, identical fork feet, pickup holder, fit coupon, quantities and assembly manifest |
+| `rectangular_rack.py` + `cad/rectangular-rack/` | Standalone four-by-two rack for the fixed-contact carrier, interchangeable end frames, joint and seat samples, combined print plates |
 | `mesh_utils.py` | Connected-solid check without introducing SciPy |
 | `placement_pdf.py` | Qt PDF overview, coordinate checklist and actual-size placement tiles |
 | `electrode_holder.py` + `cad/electrode-holder/` | Separate split carrier prototype, locating pilot, recessed dry band/wire channel, two STL halves/plate/coupon, manifest and reproducible mesh/electrical previews |
@@ -109,6 +110,8 @@ Implementation evidence reviewed 2026-11-26: `dobotkit 0.2.0` queues `move_to(..
 CAD uses Shapely outlines, trimesh extrusion/meshes and Manifold booleans. Each exported part is checked for closed volume and one connected solid. Top modules are grouped per rack row and limited by slots/module. Geometry is normalized to local coordinates so identical rotated shapes share an STL and quantity. Each module records its world origin, rotation, slot coordinates and foot centres.
 
 Fork feet have two columns, insertion pegs and a bench-fixing tab. Their local axis/position must be transformed using the module rotation. Tops are independent; there are no inter-module joining clips. Compatibility depends on interface dimensions and, for feet, height. Do not identify reusable parts only by filename; consult geometry IDs.
+
+The rectangular rack generator takes fixture dimensions and the fixed-contact holder configuration. It uses a temporary rectangular `Settings` instance and `rack_export_positions()` for local XY, discarding tool Z. The manifest maps individual print coordinates to each assembly with rigid transforms, and separately lists plate translations and geometry IDs. Drop is the overall length plus any extra projection minus exposed terminal and holder height above the flange. The side openings have no associated robot path. The app's rack exporters and travel commands are unchanged.
 
 ## Verification and useful changes
 

@@ -1,0 +1,428 @@
+{
+  "geometry_id": "1957fc5e0c86a63c",
+  "units": "mm",
+  "origin": "Near left corner of rack footprint at bench level. +X along slots 1 to 4, +Y toward row 2.",
+  "transform": "Column vector, individual STL to rack. Remove plate translations first. Both nut slots face out.",
+  "source": "electrobot/rectangular_rack.py",
+  "carrier": "cad/fixed-contact-prototype/dimensions.json",
+  "conditions": "Choose ONE height. Nominal fit only. No robot coordinates or side-extraction commands.",
+  "interfaces": {
+    "deck_xyz_mm": [
+      176.0,
+      88.0,
+      6.0
+    ],
+    "seats_xy_mm": [
+      [
+        28.0,
+        24.0
+      ],
+      [
+        68.0,
+        24.0
+      ],
+      [
+        108.0,
+        24.0
+      ],
+      [
+        148.0,
+        24.0
+      ],
+      [
+        28.0,
+        64.0
+      ],
+      [
+        68.0,
+        64.0
+      ],
+      [
+        108.0,
+        64.0
+      ],
+      [
+        148.0,
+        64.0
+      ]
+    ],
+    "holder_above_seat_mm": 14.0,
+    "estimated_drop_mm": 76.0,
+    "variants": [
+      {
+        "frame_mm": 80.0,
+        "seat_z_mm": 86.0,
+        "max_drop_mm": 76.0,
+        "estimated_tip_gap_mm": 10.0,
+        "plate": "rack_80_print.stl",
+        "quantity": {
+          "deck.stl": 1,
+          "frame_80.stl": 2
+        },
+        "print_to_assembly": {
+          "deck": [
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              80.0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "left": [
+            [
+              0,
+              0,
+              -1,
+              12.0
+            ],
+            [
+              -1,
+              0,
+              0,
+              88.0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "right": [
+            [
+              0,
+              0,
+              1,
+              164.0
+            ],
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "frame_mm": 100.0,
+        "seat_z_mm": 106.0,
+        "max_drop_mm": 96.0,
+        "estimated_tip_gap_mm": 30.0,
+        "plate": "rack_100_print.stl",
+        "quantity": {
+          "deck.stl": 1,
+          "frame_100.stl": 2
+        },
+        "print_to_assembly": {
+          "deck": [
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              100.0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "left": [
+            [
+              0,
+              0,
+              -1,
+              12.0
+            ],
+            [
+              -1,
+              0,
+              0,
+              88.0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "right": [
+            [
+              0,
+              0,
+              1,
+              164.0
+            ],
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "radial_play_mm": 0.6,
+    "flange_bearing_width_mm": 2.4,
+    "slot_side_gap_mm": 2.0,
+    "lifted_ring_gap_mm": 4.0
+  },
+  "files": {
+    "deck.stl": {
+      "geometry_id": "2baf0e2dca19529e",
+      "components": 1,
+      "size_mm": [
+        176.0,
+        88.0,
+        6.0
+      ],
+      "solid_volume_mm3": 63030.86
+    },
+    "test_seat.stl": {
+      "geometry_id": "f320bc2bfe399c34",
+      "components": 1,
+      "size_mm": [
+        45.0,
+        41.0,
+        6.0
+      ],
+      "solid_volume_mm3": 8283.76
+    },
+    "test_joint.stl": {
+      "geometry_id": "1670472cf51e561f",
+      "components": 1,
+      "size_mm": [
+        24.0,
+        16.0,
+        12.0
+      ],
+      "solid_volume_mm3": 4343.82
+    },
+    "frame_80.stl": {
+      "geometry_id": "d3d1f761dc094ca7",
+      "components": 1,
+      "size_mm": [
+        88.0,
+        80.0,
+        12.0
+      ],
+      "solid_volume_mm3": 33567.78
+    },
+    "frame_100.stl": {
+      "geometry_id": "f6a5d30725d9b4da",
+      "components": 1,
+      "size_mm": [
+        88.0,
+        100.0,
+        12.0
+      ],
+      "solid_volume_mm3": 37887.78
+    },
+    "test_print.stl": {
+      "geometry_id": "4d3d16f027f6fd13",
+      "components": 2,
+      "size_mm": [
+        77.0,
+        41.0,
+        12.0
+      ],
+      "solid_volume_mm3": 12627.58,
+      "instances": [
+        {
+          "file": "test_seat.stl",
+          "translation_mm": [
+            0.0,
+            0.0,
+            0
+          ]
+        },
+        {
+          "file": "test_joint.stl",
+          "translation_mm": [
+            53.0,
+            0.0,
+            0
+          ]
+        }
+      ]
+    },
+    "rack_80_print.stl": {
+      "geometry_id": "adbd3555b16db84c",
+      "components": 3,
+      "size_mm": [
+        184.0,
+        176.0,
+        12.0
+      ],
+      "solid_volume_mm3": 130166.43,
+      "instances": [
+        {
+          "file": "deck.stl",
+          "translation_mm": [
+            0.0,
+            0.0,
+            0
+          ]
+        },
+        {
+          "file": "frame_80.stl",
+          "translation_mm": [
+            0.0,
+            96.0,
+            0
+          ]
+        },
+        {
+          "file": "frame_80.stl",
+          "translation_mm": [
+            96.0,
+            96.0,
+            0
+          ]
+        }
+      ]
+    },
+    "rack_100_print.stl": {
+      "geometry_id": "f960e9ee22cc6f63",
+      "components": 3,
+      "size_mm": [
+        184.0,
+        196.0,
+        12.0
+      ],
+      "solid_volume_mm3": 138806.43,
+      "instances": [
+        {
+          "file": "deck.stl",
+          "translation_mm": [
+            0.0,
+            0.0,
+            0
+          ]
+        },
+        {
+          "file": "frame_100.stl",
+          "translation_mm": [
+            0.0,
+            96.0,
+            0
+          ]
+        },
+        {
+          "file": "frame_100.stl",
+          "translation_mm": [
+            96.0,
+            96.0,
+            0
+          ]
+        }
+      ]
+    }
+  },
+  "frame_bolts_xy_mm": [
+    [
+      6.0,
+      12.0
+    ],
+    [
+      6.0,
+      76.0
+    ],
+    [
+      170.0,
+      12.0
+    ],
+    [
+      170.0,
+      76.0
+    ]
+  ],
+  "base_mounts_xy_mm": [
+    [
+      6.0,
+      24.0
+    ],
+    [
+      6.0,
+      64.0
+    ],
+    [
+      170.0,
+      24.0
+    ],
+    [
+      170.0,
+      64.0
+    ]
+  ]
+}

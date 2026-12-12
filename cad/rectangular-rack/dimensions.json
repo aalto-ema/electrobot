@@ -1,0 +1,19 @@
+{
+  "pitch": 40.0,
+  "end_margin": 28.0,
+  "side_margin": 24.0,
+  "deck_thickness": 6.0,
+  "seat_diameter": 19.2,
+  "lead_in": 1.0,
+  "slot_width": 10.0,
+  "frame_heights": [80.0, 100.0],
+  "frame_thickness": 12.0,
+  "bolt_inset": 12.0,
+  "electrode_total": 110.0,
+  "exposed_terminal_estimate": 20.0,
+  "extra_tip_projection": 0.0,
+  "tip_gap_target": 10.0,
+  "trial_lift": 15.0,
+  "printer_xyz": [220.0, 220.0, 250.0],
+  "provenance": "Trial dimensions in mm. The user described 11 cm including the terminal, interpreted as 110 mm total. The estimated 20 mm above the holder is unmeasured. Include only projection beyond the stated length in extra_tip_projection. Verify actual flange-to-tip drop before printing the frames."
+}

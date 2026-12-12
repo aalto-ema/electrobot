@@ -21,23 +21,38 @@ The supported round wire concentrates the weight along narrow tracks without a s
 
 Print [pair.stl](pair.stl) once, or [sleeve.stl](sleeve.stl) per electrode and [cup.stl](cup.stl) per cell. Import in mm at 100%, keep the supplied orientation, print by layer. The sleeve prints grip end down, washer face up. The cup opens upward. Try 0.4 mm nozzle, 0.20 mm layers, five walls, five top and bottom layers, 35% gyroid, supports off. Inspect the pilot roof and 1 mm radial cup lip for sag. The simple bevel above the rack flange preserves a flat bearing face.
 
-| Item | Dry-trial specification |
-| --- | --- |
-| Sleeve retention | One recessed, flat-ended nylon M4 × 6 mm set screw. The 3.2 mm printed side pilot requires finishing and tapping M4 × 0.7. No printed threads. |
-| Moving contact | One flat copper washer, 8 mm ID × 14 mm OD × 1 mm. Verify actual size and flatness. [Example size CCW004](https://conexcopper.com/en/products/copper-washers/din-7603-sealing-washer) is sold for sealing. Its electrical performance is unqualified. |
-| Sleeve wiring | One short flexible insulated lead up to 1.4 mm outside diameter in the 1.8 mm passage and a removable socket sized to the measured pin. |
-| Stationary contact | One smooth, bare, round solid copper wire, **1.0 mm conductor diameter**, about 70 mm to trim, with insulation over the outgoing tail. No enamel, solder or adhesive on the contact runs. |
-| External connection | One flexible WE lead terminated outside the cup, insulated and strain-relieved on the stationary fixture. Use the actual potentiostat cable instructions. All contact areas serve the same WE node. |
+### Parts for one dry trial
+
+The user reports a 2 mm terminal and an alligator clip on the WE lead. Start with one sleeve and one cup. These are candidate parts, with no lab qualification. [Reichelt ships to Finland](https://www.reichelt.com/de/en/shop/service/-12_27). Set the destination before checking prices and shipping.
+
+| Part | Quantity and fit | Example to order |
+| --- | --- | --- |
+| Flat copper washer | One per sleeve, 8 mm ID × 14 mm OD × 1 mm. Check flatness and both faces. | [Tisan 00762, DIN 7603-A CU](https://tisan.fi/tuote-osasto/tiivisterenkaat/kuparitiiviste/sivu/2/). Check [small-order charges](https://tisan.fi/maksu_ja_toimitusehdot/). |
+| Flexible jumper | Start with 80 mm per sleeve and trim after routing. The 1.1 mm jacket fits the 1.8 mm passage on paper. Keep substitutes at or below 1.4 mm OD. | [Reichelt LITZE RT, 0.14 mm² stranded, 10 m](https://www.reichelt.com/de/en/shop/product/insulated_braided_copper_wire_10_m_1_x_0_14_mm_red-10297) |
+| Terminal socket | One per sleeve. First try the loose socket on the pin. Verify insertion depth, light retention and gripper clearance. | [Hirschmann MPB 1 SW, 930224100](https://www.reichelt.com/de/en/shop/product/miniature_test_socket_2_mm_black_pcb_mounting-12711). The [2 mm spring socket](https://media.distrelec.com/Web/Downloads/ta/_e/rxMPB1_Data_E.pdf) is a PCB part adapted here as a flying lead. Insulate its solder tabs and support the wire. |
+| Fixed U | One per cup. Start with 90–100 mm of solid round wire, 1.0 mm diameter, to allow for clipping outside the cap. No enamel, solder or adhesive on the contact runs. | [BKL 1516010/5, silver-plated copper, 5 m](https://www.reichelt.com/de/en/shop/product/silver_wire_diameter_1_0mm_length_5m-18071). Record the plating if comparing with bare copper. |
+| Sleeve retention | One recessed, flat-ended nylon M4 × 6 mm set screw. The 3.2 mm printed side pilot requires finishing and tapping M4 × 0.7. | [DIN 551 PA6.6, M4 × 6](https://www.kunststoffschraube.de/index.php?cPath=10316_10333&language=de&prd_id=20517). Check [FI freight](https://www.kunststoffschraube.de/shop_content.php?coID=1) before ordering separately. |
+| Adhesive | Three small dots on the washer back. Test on a scrap of the printed material and copper first. | [UHU Plus Sofortfest 45705](https://www.reichelt.com/ie/en/shop/product/uhu_plus_instantly_fixed_35_g-265526), a two-part epoxy candidate. |
 
 The sleeve assumes the top pin and any shoulders pass through the bore with the removable O-ring off. A 6.2 mm bore surrounds the nominal 6 mm body. A single screw can shift the rod about 0.1 mm or mark it. Only use the screw on a suitable rigid insulating body. Test on a dummy, avoid fragile bodies and keep the split clamp if point loading or slip is a concern. Retention and repeated gripping are unverified.
 
 ## Assembly
 
 1. Deburr the guides, clear the pilot to the tap manufacturer's specified size and tap it before assembly. Remove all chips. Check that the screw stays recessed and that the 6 mm dummy moves through both the body and cap without forcing it.
-2. Join the short lead to the **back** of the washer away from the plastic. Feed the free end up the small passage. The joint fits a 3 mm diameter × 1.5 mm recess. Attach the washer concentrically and flat with minimal compatible adhesive away from the active face. Fit the terminal socket and keep the wire away from the three gripping fingers. Slide the sleeve over the pin, set the measured flange-to-tip drop and retain gently. Never lift by the lead.
+2. Attach the washer as shown below. The narrow end faces up in the supplied print orientation. The washer sits **on** this face and projects 1 mm before adhesive. Only the solder joint goes into the recess.
+
+   ![Back of the washer, solder joint in section and finished holder end](mount/washer-mount.png)
+
+   [Print-size PDF](mount/washer-mount.pdf) · [Editable SVG](mount/washer-mount.svg) · [Drawing source](mount/figure/figure.js)
+
+   - Solder the flexible lead to the washer back away from the plastic, midway across the ring at a radius of 5.5 mm. Let it cool. Keep the opposite face smooth.
+   - Feed the free end up the small passage from the nose towards the grip. Check that the joint clears the Ø3 × 1.5 mm recess and the washer lies flat without rocking. Fix a high joint before gluing.
+   - Apply three small dots of compatible epoxy to the back clear of the joint. Centre the washer around the bore with a uniform 1.5 mm flat margin before the chamfer. Hold flat until cured. Keep the bore and exposed face clean.
+   - Trim the jumper with a little slack. Solder it to the socket tab off the electrode and insulate the termination. Slide the holder over the pin, set the measured flange-to-tip drop and retain gently. Push the socket onto the terminal last. Keep the loop above the fingers. Never lift by the lead.
+
 3. Form a flat U off the print. Bend the 1 mm wire around a **10 mm diameter mandrel** as a starting point. Aim for 11 mm centre spacing and a 5.5 mm centreline radius. Allow for springback. From the tangent, the short leg is 13.5 mm and the long leg at least 35 mm. Trial-fit before trimming. Keep the two straight runs parallel and at equal height.
 4. Press the wire fully into the open groove. The straight runs rest on the groove floor, 0.6 mm down, so both crowns sit 0.4 mm above the floor. Retain at the outside bend and exit with small side dabs of compatible adhesive. Avoid glue underneath either run. Check the short end cannot lift out. Sleeve the tail at the widened exit, keeping the insulation within the 2.6 mm slot and clear of the holder.
-5. Align the long tail through the existing cap's side opening and lower the cup until its flange bears on the rim. Make the external joint outside the printed cup. Keep cable tension off the contact. No underside cover or splice inside the cap is required. Check the cup stays down during pickup. It is removable and has no latch.
+5. Align the long tail through the existing cap's side opening and lower the cup until its flange bears on the rim. Leave a short bare end beyond the cap for the existing WE alligator clip. Support the cable on the stationary fixture so the clip cannot twist or lift the U. Keep the clip clear of all other metal and outside the robot path. No underside cover or splice inside the cap is required. Check the cup stays down during pickup. It is removable and has no latch.
 
 ## What to verify before making more
 

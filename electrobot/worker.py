@@ -7,6 +7,10 @@ from PySide6.QtCore import QThread,Signal
 from .engine import Control,Cancelled,Experiment,SimRobot,SimPotentiostat
 from .drivers import DobotRobot,PalmSensPotentiostat
 
+def recovery(command,payload):
+    return command in ('stop','disconnect','clear_alarms','pose') or (command=='grip' and payload is False)
+
+
 class DeviceWorker(QThread):
     state=Signal(dict); pose=Signal(dict); event=Signal(dict); diagnostic=Signal(dict)
     point=Signal(int,float,float,float); result=Signal(str,str)
@@ -15,8 +19,10 @@ class DeviceWorker(QThread):
     layout_event=Signal(dict)
     def __init__(self,output):
         super().__init__(); self.output=Path(output); self.commands=queue.Queue()
+        from .quality import FrameBuffer
+        self.frames=FrameBuffer()
         self.control=Control(); self.robot=None; self.pot=None
-        self.robot_connected=False; self.pot_connected=False; self.mode='simulation'
+        self.cleanup_error=''; self.robot_connected=False; self.pot_connected=False; self.mode='simulation'
     def submit(self,command,settings,payload=None):
         control=Control(); self.control=control
         self.commands.put((command,settings,payload,control))
@@ -27,7 +33,7 @@ class DeviceWorker(QThread):
     def emit_pose(self,pose):
         self.pose.emit(pose); self.publish()
     def publish(self):
-        self.state.emit({'mode':self.mode,'robot':self.robot_connected,'potentiostat':self.pot_connected,
+        self.state.emit({'mode':self.mode,'cleanup_error':self.cleanup_error,'robot':self.robot_connected,'potentiostat':self.pot_connected,
             'homed':bool(self.robot and self.robot.homed),
             'holding':bool(self.robot and self.robot.holding),
             'gripper_state':self.robot.gripper_state if self.robot_connected else 'unknown',
@@ -40,7 +46,9 @@ class DeviceWorker(QThread):
                 try: device.disconnect()
                 except Exception as exc: errors.append(f'{attr}: {exc}')
             setattr(self,attr,None); setattr(self,flag,False)
-        if errors: raise RuntimeError('; '.join(errors))
+        if errors:
+            self.cleanup_error='Connection state unknown: '+'; '.join(errors)
+            raise RuntimeError(self.cleanup_error)
     def setup(self,s,control):
         if self.robot is None or self.mode!=s.mode:
             self.close_devices(); self.mode=s.mode
@@ -59,7 +67,10 @@ class DeviceWorker(QThread):
             except queue.Empty:
                 if self.mode=='hardware' and self.robot_connected:
                     try: self.robot.poll_health(); self.publish()
-                    except Exception: self.pose.emit({})  # Hide unavailable feedback; retry next idle poll.
+                    except Exception as exc:
+                        self.robot.homed=False
+                        self.robot.diagnostic(fault=f'Feedback lost: {exc}. Check connection and home again.')
+                        self.pose.emit({}); self.publish()
                 continue
             if command=='shutdown':
                 try: self.close_devices()
@@ -67,8 +78,12 @@ class DeviceWorker(QThread):
                 self.publish(); return
             ok=True; message=''
             try:
-                if command not in ('rehearsal_pose','workspace_scan','plan_layout','layout_pose'): s.validate()
-                self.setup(s,control); control.check()
+                if not recovery(command,payload) and command not in ('rehearsal_pose','workspace_scan','plan_layout','layout_pose'): s.validate()
+                if recovery(command,payload) and self.robot is not None:
+                    self.robot.control=control
+                else:
+                    self.setup(s,control)
+                control.check()
                 if command=='configure':
                     if self.robot_connected: self.robot.pose()
                 elif command=='connect_robot':
@@ -81,10 +96,13 @@ class DeviceWorker(QThread):
                     if not self.robot_connected or (command=='run' and not self.pot_connected):
                         raise RuntimeError('Connect the robot before rehearsal' if command=='rehearse' else 'Connect both the robot and potentiostat before starting a batch')
                     folder,status=Experiment(s,control,self.event.emit,self.point.emit,self.output,
-                        self.robot,self.pot if self.pot_connected else None,rehearsal=command=='rehearse').run()
+                        self.robot,self.pot if self.pot_connected else None,rehearsal=command=='rehearse',frames=self.frames).run()
                     self.result.emit(str(folder),status)
                     if status=='failed':
-                        ok=False; message=getattr(self.robot,'diagnostics',{}).get('fault') or 'Batch failed; see Activity and the saved run events.'
+                        import json
+                        ok=False
+                        events=json.loads((folder/'events.json').read_text())
+                        message='\n'.join(e['detail'] for e in events if e['state'] in ('failed','cleanup_error')) or 'Batch failed. See Activity.'
                 else:
                     if not self.robot_connected: raise RuntimeError('Connect the robot first')
                     if command=='home': self.robot.home()

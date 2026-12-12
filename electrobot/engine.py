@@ -66,7 +66,7 @@ class SimPotentiostat:
     def connect(self): pass
     def disconnect(self): pass
     def cell_off(self): pass
-    def validate_protocol(self,s): s.validate()
+    def validate_protocol(self,s): s.potential_points()
 
     def measure(self,s,index,control,point,stream=None):
         previous=0
@@ -76,15 +76,18 @@ class SimPotentiostat:
             # Demonstration curve only; not a chemistry model.
             current=(direction*5 + 45*math.exp(-((e-.18)/.09)**2) if direction>0
                      else -5-40*math.exp(-((e+.12)/.10)**2))*(1+.04*index)
-            point(t,e,current)
+            if s.technique=='OCP': point(t,.15+.04*math.exp(-t/3),None)
+            elif s.technique=='CA': point(t,e,20*(1+.04*index)/math.sqrt(.1+t))
+            else: point(t,e,current)
 
 class Experiment:
-    def __init__(self,s,control,event,point,output=Path('runs'),robot=None,potentiostat=None,rehearsal=False):
+    def __init__(self,s,control,event,point,output=Path('runs'),robot=None,potentiostat=None,rehearsal=False,frames=None):
+        self.frames=frames
         self.rehearsal=rehearsal
         self.s=s.validate(); self.control=control; self.event=event; self.point=point
         self.output=Path(output); self.robot=robot; self.potentiostat=potentiostat
     def run(self):
-        s=self.s.validate_batch()
+        s=self.s.validate_batch(rehearsal=self.rehearsal)
         if s.mode=='hardware' and (self.robot is None or (not self.rehearsal and self.potentiostat is None)):
             raise RuntimeError('Hardware requires connected robot and potentiostat; simulation fallback is disabled')
         robot=self.robot or SimRobot(s,self.control)
@@ -94,20 +97,43 @@ class Experiment:
             raise RuntimeError('Secure/release the held electrode before a new hardware batch')
         if s.mode=='hardware' and not robot.homed:
             raise RuntimeError('Home the robot before starting a hardware batch')
-        if not self.rehearsal: pot.validate_protocol(s)  # Fail before any movement if the method is incompatible.
+        from .protocols import methods
+        if not self.rehearsal:
+            for slot in range(s.first_electrode,s.first_electrode+s.electrodes):
+                for method in methods(s,slot): pot.validate_protocol(method)
         if s.mode=='hardware':
             initial=robot.pose()
             s.validate_pose(tuple(initial[k] for k in ('x','y','z','r')))
             s.validate_pose((initial['x'],initial['y'],s.safe_z,s.tool_r))
         synthetic=s.mode=='simulation'
+        marker=self.output/'recovery.json'
+        if not synthetic and marker.exists():
+            raise RuntimeError('Unresolved electrode location. Inspect the cell and rack and acknowledge recovery in Quality checks.')
+        if not synthetic and s.camera_check:
+            from PySide6.QtGui import QImage
+            if self.frames is None or QImage(s.pickup_reference).isNull():
+                raise RuntimeError('Pickup camera or reference unavailable')
+            self.frames.capture(self.control)
         speed=s.simulation_speed if synthetic else 1.0
         folder=self.output/(datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
         folder.mkdir(parents=True)
         (folder/'settings.json').write_text(json.dumps(asdict(s),indent=2))
-        log=[]; status='completed'; electrode=None
+        import platform
+        from importlib.metadata import version,PackageNotFoundError
+        packages={}
+        for package in ('PySide6','pypalmsens','dobotkit','opencv-python'):
+            try: packages[package]=version(package)
+            except PackageNotFoundError: pass
+        (folder/'environment.json').write_text(json.dumps(dict(schema=2,python=platform.python_version(),
+            platform=platform.system(),packages=packages,robot=type(robot).__name__,
+            potentiostat=getattr(pot,'name',None)),indent=2))
+        measurements={}; location='rack'; log=[]; status='completed'; electrode=None
         def emit(state,detail):
             entry={'time':datetime.now().isoformat(),'electrode':electrode,'state':state,'detail':detail}
+            entry['location']=location
             log.append(entry); self.event(entry)
+            with (folder/'events.jsonl').open('a') as journal:
+                journal.write(json.dumps(entry)+'\n')
         def travel(x,y,z):
             # Raise at the current station before crossing to another station.
             current=robot.pose()
@@ -118,8 +144,27 @@ class Experiment:
             else:
                 for _,pose in steps[1:-1]: robot.move(pose)
             robot.move(steps[-1][1])
+        def checkpoint(place):
+            nonlocal location
+            location=place
+            if not synthetic:
+                temp=marker.with_suffix('.tmp')
+                temp.write_text(json.dumps(dict(run=folder.name,slot=electrode,commanded=place)))
+                temp.replace(marker)
+
+        def inspect(stage):
+            if synthetic or not s.camera_check: return
+            from .quality import score
+            frame=self.frames.capture(self.control)
+            if not frame.save(str(folder/f'WE-{electrode:03d}-{stage}.png')):
+                raise RuntimeError('Could not save pickup image')
+            difference=score(frame,s.pickup_reference)
+            emit('vision',f'{stage} · image difference {difference:.2f} / limit {s.image_limit:g}')
+            if difference>s.image_limit: raise RuntimeError('Pickup image mismatch. Inspect the gripper.')
+
         def lift(x,y): robot.move((x,y,s.safe_z))
         try:
+            if isinstance(getattr(robot,'diagnostics',None),dict): robot.batch_active=True
             if pot is not None: pot.cell_off()
             if s.mode=='hardware' and hasattr(robot,'preflight_route'):
                 if hasattr(robot,'prepare_transfers'):
@@ -133,35 +178,59 @@ class Experiment:
                 self.control.check()
                 x,y,_=s.rack_pose(electrode)
                 emit('pickup',f'Picking up electrode {electrode} from its rack slot')
-                travel(x,y,s.rack_z); robot.grip(True); lift(x,y)
+                travel(x,y,s.rack_z); checkpoint('unknown'); robot.grip(True); checkpoint('gripper'); lift(x,y)
+                inspect('pickup')
                 emit('insert','Seating carrier in the cell fixture')
-                travel(s.cell_x,s.cell_y,s.cell_z); robot.grip(False); lift(s.cell_x,s.cell_y)
+                travel(s.cell_x,s.cell_y,s.cell_z); checkpoint('unknown'); robot.grip(False); checkpoint('cell'); lift(s.cell_x,s.cell_y)
                 self.control.wait(s.settle/speed)
                 if self.rehearsal:
                     emit('wait','Measurement omitted in robot-only rehearsal')
                 else:
-                    emit('measure','Running '+('synthetic' if synthetic else 'hardware')+' cyclic voltammetry')
-                    with (folder/f'electrode-{electrode:03d}.csv').open('w',newline='') as f:
-                        writer=csv.writer(f); writer.writerow(['time_s','potential_V','current_uA','synthetic','time_source'])
-                        def sample(t,e,i):
-                            if not all(math.isfinite(v) for v in (t,e,i)): raise ValueError('Potentiostat returned non-finite data')
-                            writer.writerow([t,e,i,synthetic,'protocol' if synthetic else 'nominal_cv_step']); f.flush(); self.point(electrode,t,e,i)
-                        pot.measure(s,electrode,self.control,sample,stream=folder/f'electrode-{electrode:03d}-sdk.jsonl' if not synthetic else None)
-                    if pot is not None: pot.cell_off()
+                    for number,method in enumerate(methods(s,electrode),1):
+                        self.control.check()
+                        technique=method.technique
+                        emit('measure',f'{number} · {technique} · {s.mode}')
+                        stem=f'electrode-{electrode:03d}'
+                        if s.sequence: stem+=f'-{number:02d}-{technique}'
+                        source='protocol' if synthetic else ('sdk' if technique in ('CA','OCP') else f'nominal_{technique.lower()}_step')
+                        with (folder/(stem+'.csv')).open('w',newline='') as f:
+                            writer=csv.writer(f)
+                            writer.writerow(['time_s','potential_V','current_uA','synthetic','time_source','technique'])
+                            record=measurements[stem]={'points':0,'completed':False,'slot':electrode,'method':technique}
+                            potentials=[]
+                            def sample(t,e,i):
+                                if not all(math.isfinite(v) for v in ((t,e) if technique=='OCP' else (t,e,i))):
+                                    raise ValueError('Potentiostat returned non-finite data')
+                                if technique=='OCP': potentials.append(e)
+                                writer.writerow([t,e,i,synthetic,source,technique])
+                                f.flush()
+                                record['points']+=1
+                                self.point(electrode,t,e if technique in ('CV','LSV') else t,e if technique=='OCP' else i)
+                            pot.measure(method,electrode,self.control,sample,stream=folder/(stem+'-sdk.jsonl') if not synthetic else None)
+                            if not record['points']: raise RuntimeError('Empty measurement')
+                            record['completed']=True
+                        pot.cell_off()
+                        if technique=='OCP' and s.ocp_check:
+                            from .quality import check_ocp
+                            check_ocp(potentials,s)
+                            emit('qc','OCP within configured limits')
                 emit('retrieve','Retrieving carrier after cell disconnect')
-                travel(s.cell_x,s.cell_y,s.cell_z); robot.grip(True); lift(s.cell_x,s.cell_y)
+                travel(s.cell_x,s.cell_y,s.cell_z); checkpoint('unknown'); robot.grip(True); checkpoint('gripper'); lift(s.cell_x,s.cell_y)
+                inspect('retrieve')
                 for dip in range(s.rinse_dips):
                     emit('rinse',f'Rinse dip {dip+1} of {s.rinse_dips}')
                     travel(s.rinse_x,s.rinse_y,s.rinse_z)
                     self.control.wait(s.rinse_dwell/speed); lift(s.rinse_x,s.rinse_y)
                 emit('return','Returning electrode to its original slot')
-                travel(x,y,s.rack_z); robot.grip(False); lift(x,y)
+                travel(x,y,s.rack_z); checkpoint('unknown'); robot.grip(False); checkpoint('rack'); lift(x,y)
+                if not synthetic: marker.unlink()
                 emit('done',f'Electrode {electrode} completed')
         except Cancelled:
             status='stopped'; emit('stopped','Stopped; no automatic recovery movement')
         except Exception as exc:
             status='failed'; emit('failed',str(exc))
         finally:
+            if hasattr(robot,'batch_active'): robot.batch_active=False
             cleanup_errors=[]
             if status!='completed':
                 try: robot.stop()
@@ -174,6 +243,6 @@ class Experiment:
             if s.mode=='hardware' and hasattr(robot,'diagnostics'):
                 (folder/'robot-diagnostics.json').write_text(json.dumps(robot.diagnostics,indent=2))
             (folder/'events.json').write_text(json.dumps(log,indent=2))
-            (folder/'summary.json').write_text(json.dumps({'run_type':'robot_rehearsal' if self.rehearsal else 'experiment','measurement_performed':not self.rehearsal,'mode':s.mode,'status':status,'run_name':s.run_name,'cleanup_errors':cleanup_errors,
+            (folder/'summary.json').write_text(json.dumps({'run_type':'robot_rehearsal' if self.rehearsal else 'experiment','measurement_performed':any(m['points'] for m in measurements.values()),'measurements':measurements,'last_commanded_location':location,'mode':s.mode,'status':status,'run_name':s.run_name,'cleanup_errors':cleanup_errors,
                  'grip_state_is_commanded':True,'holding_electrode':robot.holding,'last_electrode':electrode},indent=2))
         return folder,status

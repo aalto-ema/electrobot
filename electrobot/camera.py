@@ -9,6 +9,7 @@ class CameraWorker(QThread):
         super().__init__(); self.index=index
     def run(self):
         camera=None
+        buffer=getattr(self,'buffer',None)
         try:
             import cv2
             backend=cv2.CAP_DSHOW if sys.platform=='win32' else cv2.CAP_ANY
@@ -28,8 +29,11 @@ class CameraWorker(QThread):
                     self.status.emit('Camera disconnected'); break
                 rgb=cv2.cvtColor(frame,cv2.COLOR_BGR2RGB)
                 h,w,_=rgb.shape
-                self.frame.emit(QImage(rgb.data,w,h,rgb.strides[0],QImage.Format.Format_RGB888).copy())
+                image=QImage(rgb.data,w,h,rgb.strides[0],QImage.Format.Format_RGB888).copy()
+                if buffer is not None: buffer.put(image)
+                self.frame.emit(image)
                 self.msleep(33)
         except Exception as exc: self.status.emit(f'Camera error: {exc}')
         finally:
+            if buffer is not None: buffer.put(None)
             if camera is not None: camera.release()

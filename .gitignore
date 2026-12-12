@@ -5,3 +5,6 @@ settings.json
 *.pyc
 
 .DS_Store
+
+/settings.bak
+/settings.tmp

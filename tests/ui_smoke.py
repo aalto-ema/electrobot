@@ -66,7 +66,7 @@ for i in range(3):
     w.nav.setCurrentRow(i); app.processEvents(); w.grab().save(str(Path('cad')/f'ui-{i}.png'))
 for index in range(w.settings_tabs.count()):
     w.settings_tabs.setCurrentIndex(index); app.processEvents()
-    w.grab().save(f'cad/ui-settings-{index}.png')
+    if index<6: w.grab().save(f'cad/ui-settings-{index}.png')
 for index,scroll,diagram in ((2,w.calibration_scroll,w.calibration_diagram),(3,w.workspace_scroll,w.workspace_diagram)):
     w.settings_tabs.setCurrentIndex(index); app.processEvents()
     diagram_top=diagram.mapTo(w,diagram.rect().topLeft())
@@ -94,7 +94,34 @@ assert w.queue_table.item(2,2).text()=='Done'
 w.grab().save('cad/ui-run.png')
 w.resize(1280,900); app.processEvents(); w.grab().save('cad/ui-compact.png')
 assert w.width()<=1280 and w.height()<=900,(w.width(),w.height())
+w.resize(1120,760); app.processEvents()
+assert w.setup_tabs.isVisible()
+assert w.batch_group.layout().labelForField(w.fields['run_name']).width()>30
 w.resize(1440,960); app.processEvents()
+from electrobot.protocol_ui import SequenceEditor
+editor=SequenceEditor(w,w.read_settings())
+for name in ('OCP','CA','LSV','CV'): editor.add({'method':name})
+assert editor.update_estimate()
+w.s.sequence=editor.rows
+w.fields['electrodes'].setValue(1)
+w.start_run(); idle()
+assert w.state.text()=='Completed'
+w.nav.setCurrentRow(3)
+def history_idle():
+    deadline=time.monotonic()+5
+    while w.history.reader.isRunning() and time.monotonic()<deadline:
+        app.processEvents(); time.sleep(.01)
+    app.processEvents()
+    assert not w.history.reader.isRunning()
+history_idle()
+w.history.load(); history_idle()
+assert len(w.history.rows)==4
+report=Path(session.name)/'report.html'
+with patch.object(app_module.QFileDialog,'getSaveFileName',return_value=(str(report),'HTML')): w.history.report()
+assert 'Settings SHA-256' in report.read_text()
+w.nav.setCurrentRow(0)
+w.s.sequence=[]
+w.fields['electrodes'].setValue(3)
 w.fields['simulation_speed'].setValue(1); w.start_run(); w.pause_run(); assert w.paused
 w.stop_run(); idle(); assert w.state.text()=='Stopped'
 with tempfile.TemporaryDirectory() as d:

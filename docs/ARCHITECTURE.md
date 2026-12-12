@@ -2,6 +2,14 @@
 
 This document maps implementation responsibilities. User setup and operation belong in the [README](../README.md); current physical assumptions belong in [Project status](PROJECT_STATUS.md).
 
+## Screening contracts
+
+- `protocol_ui.py` edits ordered `Settings.sequence` rows. `protocols.methods` resolves each slot into method settings. The engine validates all selected methods before motion and switches the cell off between steps. Rehearsal bypasses acquisition. An empty schedule preserves legacy filenames.
+- `drivers.py` maps CV, LSV, CA and OCP to the pinned SDK. Sweep times are nominal. Time series use SDK time in seconds. OCP has no current channel. CameraWorker writes a locked frame copy to `quality.FrameBuffer`. The device worker waits for a new frame and runs optional checks without Qt widget access.
+- `runs/recovery.json` records unresolved hardware handling across restarts. A completed return removes the marker. Manual acknowledgement requires operator confirmation. Events append to `events.jsonl`, with final JSON and per-trace counts in the summary. `environment.json` records runtime versions.
+- `research.py` indexes run directories into a rebuildable SQLite database on a reader thread. CSV is authoritative. Metrics use every stored point. Charge integrates signed µA over stored seconds by trapezoids. The plot separately preserves extrema when reducing points. Old runs without matching point counts are unverified.
+- Alarm-monitor loss aborts automated handling when polled. Idle pose failures invalidate homing. Stop, release, disconnect, pose read and explicit alarm clearing bypass unrelated parameter validation. Hardware checks support optional conservative pacing and one repeat within 120 s. Cached samples are in memory only and are discarded on movement, home, stop, faults or a changed reported pose. Bounds are evaluated on every pass.
+
 ## Runtime
 
 `run_app.py` selects the project virtual environment when present, changes to the repository root and starts the native Qt application. The Windows/macOS launchers call it. `electrobot/__main__.py` is an alternative entry point.

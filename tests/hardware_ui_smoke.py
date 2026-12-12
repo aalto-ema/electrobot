@@ -79,6 +79,10 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
     w.submit('clear_alarms'); idle(); assert not w.device_state['homed']
     w.submit('home'); idle(); assert not w.robot_diagnostics['fault']
     w.submit('check_route'); idle(); assert 'passed' in w.robot_diagnostics['preflight']
+    w.fields['safe_z'].setValue(6)
+    w.on_diagnostic(dict(w.worker.robot.diagnostics))
+    assert 'Not checked' in w.robot_diagnostics['preflight']
+    w.fields['safe_z'].setValue(5)
     # Controller map classifies Z limits without motion, grip or queue commands.
     w.open_workspace_explorer(); explorer=w.workspace_explorer
     spec=dict(x_min=190,x_max=210,x_step=10,y_min=0,y_max=0,y_step=10,
@@ -160,7 +164,14 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
     w.fields['calibrated'].setChecked(True); w.fields['rack_x'].setValue(191); assert not w.fields['calibrated'].isChecked()
     w.submit('grip',True); idle(); w.disconnect_devices(); assert not w.busy and w.device_state['robot']
     w.close(); app.processEvents(); assert w.isVisible() and w.worker.isRunning()
-    w.submit('grip',False); idle(); w.disconnect_devices(); idle()
+    upper=w.fields['vertex1_v'].value()
+    w.fields['vertex1_v'].setValue(w.fields['vertex2_v'].value())
+    w.submit('stop'); idle()
+    assert not w.device_state['homed']
+    w.submit('grip',False); idle()
+    assert not w.device_state['holding']
+    w.disconnect_devices(); idle()
+    w.fields['vertex1_v'].setValue(upper)
     assert not w.device_state['robot'] and not w.device_state['potentiostat']
     assert w.experiment_tracker.pose is None and w.manual_tracker.pose is None
     w.mode.setCurrentIndex(0); idle()

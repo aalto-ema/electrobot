@@ -14,6 +14,17 @@ class Settings:
     workspace_enabled: bool = False
     transfer_plan: dict = field(default_factory=dict)
     mode: str = 'simulation'
+    camera_check: bool = False
+    pickup_reference: str = ''
+    image_limit: float = 15.0
+    ocp_check: bool = False
+    ocp_min: float = -1.0
+    ocp_max: float = 1.0
+    ocp_span: float = .05
+    sequence: list = field(default_factory=list)
+    technique: str = 'CV'
+    duration_s: float = 10.0
+    interval_s: float = .1
     run_name: str = 'Electrode screening'
     first_electrode: int = 1
     robot_host: str = 'localhost'
@@ -26,6 +37,8 @@ class Settings:
     home_timeout: float = 60.0
     position_tolerance: float = 1.0
     rotation_tolerance: float = 1.0
+    reuse_route_check: bool = False
+    conservative_queries: bool = False
     controller_preflight: bool = True
     route_simplification: bool = False
     continuous_motion: bool = False
@@ -132,6 +145,10 @@ class Settings:
     reference_label: str = 'Ag/AgCl (confirm electrolyte)'
 
     def validate(self):
+        if not isinstance(self.sequence,list) or len(self.sequence)>100 or any(
+                not isinstance(row,dict) or row.get('method') not in ('CV','OCP','LSV','CA') for row in self.sequence):
+            raise ValueError('Invalid protocol sequence')
+        if self.technique!='CV': raise ValueError('Select techniques in the protocol editor')
         from .layout_planner import validate_plan
         validate_plan(self.transfer_plan)
         if self.rack_design not in ('socket','lattice'): raise ValueError('Unknown rack design')
@@ -373,8 +390,16 @@ class Settings:
             rinse_x=140.0,rinse_y=70.0,rinse_z=0.0,tool_r=0.0,
             workspace_enabled=False,calibrated=False,fixture_verified=False)
 
-    def validate_batch(self):
+    def validate_batch(self,rehearsal=False):
         self.validate()
+        from .protocols import methods
+        for slot in range(self.first_electrode,self.first_electrode+self.electrodes):
+            if rehearsal: break
+            steps=list(methods(self,slot))
+            if self.ocp_check and (steps[0].technique!='OCP' or self.ocp_min>=self.ocp_max or self.ocp_span<=0):
+                raise ValueError('OCP QC requires a leading OCP step and ordered QC limits')
+            if self.camera_check and self.mode=='hardware' and not self.pickup_reference:
+                raise ValueError('Select a successful pickup reference in Quality checks')
         if self.mode=='hardware':
             if not self.calibrated or not self.fixture_verified:
                 raise ValueError('Mark calibration and gripper/contact fixture as verified in Settings before a hardware batch')
@@ -385,6 +410,9 @@ class Settings:
         return self
 
     def potential_points(self):
+        if self.technique!='CV':
+            from .protocols import points
+            return points(self)
         points = [(0.0,self.start_v,1)]
         t=0.0; previous=self.start_v
         targets=[]

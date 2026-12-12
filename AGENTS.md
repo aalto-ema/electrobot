@@ -2,7 +2,7 @@
 
 ## Start here
 
-- Use the migrated local checkout at `/Users/yerga/Documents/Development/electrobot` for ongoing development. The user confirmed this is the Codex project folder on 2026-11-27. Older session metadata may still name the obsolete My Drive path. Keep new changes and the runnable environment in the Documents checkout.
+- Use the checkout explicitly selected by the user for the current session. Keep its local settings, virtual environment and runs private. Check the revision before assuming another local copy is current.
 
 - Read this file, `README.md`, and the relevant parts of `docs/ARCHITECTURE.md` and `docs/PROJECT_STATUS.md` before changing behavior.
 - Inspect `git status` first. Preserve the user's work, local calibration profiles, and measurement data.

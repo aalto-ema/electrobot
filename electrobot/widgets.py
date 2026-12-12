@@ -1,24 +1,39 @@
+import math
 from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath
 from PySide6.QtWidgets import QWidget, QPushButton, QGroupBox, QVBoxLayout
 COLORS=['#0e9f92','#635bce','#d58a24','#ce5275','#3285c8']
+def envelope(values,size):
+    if len(values)<=size: return values
+    result=[]
+    width=math.ceil(len(values)/(size//4))
+    for j in range(0,len(values),width):
+        block=values[j:j+width]
+        indices={0,len(block)-1}
+        for axis in (0,1):
+            for fn in (min,max):
+                indices.add(fn(range(len(block)),key=lambda i:block[i][axis]))
+        result.extend(block[i] for i in sorted(indices))
+    return result
+
+
 class Plot(QWidget):
     def __init__(self):
-        super().__init__(); self.setMinimumHeight(285); self.data={}; self.selected=None; self.synthetic=True; self.strides={}; self.counts={}; self.latest={}; self.dirty=True
+        super().__init__(); self.technique='CV'; self.setMinimumHeight(285); self.data={}; self.selected=None; self.synthetic=True; self.strides={}; self.counts={}; self.latest={}; self.dirty=True
     def clear(self):
         self.data={}; self.strides={}; self.counts={}; self.latest={}; self.dirty=True; self.update()
     def add(self,index,t,e,i):
         values=self.data.setdefault(index,[]); stride=self.strides.setdefault(index,1)
         count=self.counts.get(index,0)+1; self.counts[index]=count; self.latest[index]=(e,i)
-        if count % stride==0: values.append((e,i))
-        if len(values)>4000:
-            self.data[index]=values[::2]; self.strides[index]=stride*2
+        values.append((e,i))
+        if len(values)>6000:
+            self.data[index]=envelope(values,2000)
         self.dirty=True
     def paintEvent(self,event):
         self.dirty=False
         p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r=QRectF(65,35,max(20,self.width()-95),max(20,self.height()-85))
-        allpoints=[v for values in self.data.values() for v in values]
+        allpoints=[v for key,values in self.data.items() if self.selected in (None,key) for v in values]
         lo=min([v[0] for v in allpoints]+[-.5]); hi=max([v[0] for v in allpoints]+[.5])
         imax=(max([abs(v[1]) for v in allpoints]+[.001]) if allpoints else 60)*1.1
         p.setPen(QColor('#8b99a7'))
@@ -28,17 +43,17 @@ class Plot(QWidget):
             p.setPen(QColor('#728191')); p.drawText(QRectF(0,y-9,55,18),Qt.AlignmentFlag.AlignRight,f'{imax-k*imax/2:.3g}')
             x=r.left()+k*r.width()/4
             p.drawText(QRectF(x-30,r.bottom()+8,60,20),Qt.AlignmentFlag.AlignCenter,f'{lo+k*(hi-lo)/4:.2f}')
-        p.drawText(12,20,'Current (µA)' + (' · synthetic' if self.synthetic else ' · measured')); p.drawText(int(r.center().x()-45),self.height()-7,'Potential (V)')
+        p.drawText(12,20,self.technique+' · '+('Potential (V)' if self.technique=='OCP' else 'Current (µA)') + (' · synthetic' if self.synthetic else ' · measured')); p.drawText(int(r.center().x()-45),self.height()-7,'Time (s)' if self.technique in ('CA','OCP') else 'Potential (V)')
         for index,values in self.data.items():
             if self.selected is not None and index!=self.selected: continue
             path=QPainterPath()
-            display=values[::max(1,len(values)//1200)] + ([self.latest[index]] if index in self.latest else [])
+            display=envelope(values,1200) + ([self.latest[index]] if index in self.latest else [])
             for n,(e,i) in enumerate(display):
                 xy=QPointF(r.left()+(e-lo)/(hi-lo)*r.width(),r.center().y()-i/imax*r.height()/2)
                 path.moveTo(xy) if n==0 else path.lineTo(xy)
-            p.setPen(QPen(QColor(COLORS[(index-1)%len(COLORS)]),2)); p.drawPath(path)
+            p.setPen(QPen(QColor.fromHsv((index*137+34)%360,190,170),2)); p.drawPath(path)
         if not allpoints:
-            p.setPen(QColor('#8b99a7')); p.drawText(r,Qt.AlignmentFlag.AlignCenter,'Start a run to see the CV curves')
+            p.setPen(QColor('#8b99a7')); p.drawText(r,Qt.AlignmentFlag.AlignCenter,'Start a run to see the curves')
 
 class CameraPreview(QWidget):
     def __init__(self):

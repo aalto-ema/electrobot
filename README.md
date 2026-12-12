@@ -63,6 +63,21 @@ The plot overlays electrodes or shows a selected electrode. Displayed points are
 
 Native PalmSens CV returns to its start potential, so the UI has a combined **Start / end** setting. The simulator follows that same protocol. The reference label, potential step, fixed current range, mains frequency and simulation multiplier live under Settings → Measurement defaults.
 
+## Screening workflow
+
+Start in Simulation. **Experiment → Protocol** builds an ordered list of steps. A blank list uses dashboard CV. Apply a row to all electrodes with `*` or enter absolute rack slots such as `1,3,7`. Every selected slot needs at least one step. The estimate excludes handling, communication delays, settling and rinsing.
+
+- **CV** uses the dashboard potential, scan rate and cycle count unless you enter overrides in its row.
+- **LSV** uses start and end potentials in V and the rate in V/s. Both sweep techniques use the configured step in V.
+- **CA** holds the specified start potential. **OCP** records potential without applying a setpoint. Both use seconds for duration and interval. The CA potential column stores the commanded setpoint. OCP current is blank.
+- The live plot follows the current step. Select **Inspect rack & queue** to pick an electrode by physical location. Use **Research → Refresh → Analyse** to inspect saved traces, including older runs. Set a geometric area in cm² for maximum signed current density. Export a standalone HTML table with the run configuration. Reports include local settings, so review them before sharing.
+
+**Settings → Quality checks** contains two opt-in screening checks. A head-mounted camera can compare the central third of a fresh image after pickup and retrieval against a successful reference PNG. Calibrate the grayscale difference threshold with empty and loaded grips under the same lighting. OCP screening requires a leading OCP measurement and evaluates the final third with at least three readings. Choose chemistry-specific limits. Optical similarity and stable potential cannot establish retention or continuity. A mismatch stops the batch. No automatic retry occurs.
+
+If a hardware batch stops during handling, inspect the gripper, rack and cell. Once the carrier is physically back in its slot and the gripper is released, use **Settings → Quality checks → Review unresolved electrode location**. Acknowledge only after inspection, then verify the fixture and rehome as needed. The location record describes commanded actions.
+
+**Settings → Workspace** offers two optional controls for diagnosing long checks. Slow probing adds a 500 ms interval and two seconds every 50 queries. Reuse permits one repeat preflight to reuse accepted samples within 120 seconds on the same connection at the same reported start pose and matching geometry. New samples, bounds and alarms are still checked. Both controls default to off. They have not been shown to eliminate alarm 100.
+
 ## Optional workspace limits and 32-electrode preset
 
 **Settings → Workspace → Enforce configured workspace bounds** is off by default, including when loading older profiles without this option. With it off, saved XYZ limits and the radial band do not restrict manual moves, rehearsal or experiments. Enable it to impose a smaller application workspace. Bounds remain stored when disabled. The diagrams hide inactive bounds and show their disabled status; saved controller maps remain advisory. Applying a map does not enable bounds automatically.
@@ -119,7 +134,7 @@ The arm's reachable XY area depends on Z and its joint configuration. A point in
 
 To test your configuration separately, connect and home, then use **Manual robot → Check planned route · no motion**, or **Settings → Workspace → Check planned route · no movement**. The route check is cancellable between controller calls and can take time for many electrodes. Changing settings makes the old result stale; hardware runs always preflight again. If the firmware cannot answer this command, the UI reports it and blocks enabled preflight. **Settings → Workspace → Controller reachability and fault detection** allows explicit disabling of the controller check, adjustment of sample spacing and adjustment of the no-progress timeout; disabling it reduces protection and leaves the entered bounds plus runtime diagnostics. No software IK model or theoretical reach envelope is silently substituted.
 
-During movement, the worker polls controller alarms and reported pose. If the robot reports an alarm or an unfinished move makes no reported progress for **5 s** by default, the software stops/clears its queue, preserves the gripper command, and requires homing before further motion. A stall is labelled a possible limit/obstruction/controller problem, not a confirmed mechanical diagnosis. Missing alarm feedback is displayed as unavailable; the progress watchdog and overall motion timeout remain. Software response still depends on RPC latency and is not an emergency-stop mechanism.
+During movement, the worker polls controller alarms and reported pose. If the robot reports an alarm or an unfinished move makes no reported progress for **5 s** by default, the software stops/clears its queue, preserves the gripper command, and requires homing before further motion. A stall is labelled a possible limit/obstruction/controller problem, not a confirmed mechanical diagnosis. Unavailable alarm feedback blocks automated handling when detected. Manual operations retain the progress watchdog and motion timeout. Software response still depends on RPC latency and is not an emergency-stop mechanism.
 
 Both **Experiment** and **Manual robot** retain the requested target and actual reported XYZ, plus a visible fault banner. **Robot diagnostic details… / Diagnostic details…** opens the full report, including R/joint angles when reported, numeric alarm IDs, raw alarm response, rejected preflight sample and a **Copy diagnostic report** button. Fault messages also appear in Activity; hardware runs save `robot-diagnostics.json` alongside events and summary. Manual faults without a run folder can be copied from the dialog.
 
@@ -141,7 +156,7 @@ A suggested first lab session:
 4. Verify carrier seating, immersion, release/retrieval, gripper clearance and dry WE electrical contact. Mark **Station poses and paths calibrated** and **Gripper, seating and dry contact verified**. Geometry changes clear the fixture flag.
 5. Connect the potentiostat, select a chemistry-appropriate CV protocol and current range, and start with one electrode. The device validates the method before any batch movement.
 
-A hardware batch turns the cell off before handling the electrode, lifts vertically at the current station before transferring at travel height, inserts/releases the carrier, waits for settling, runs CV, turns the cell off, retrieves, dips in the rinse beaker, and returns to the exact original rack slot. If measurement or movement fails, it stops and records the failure; it does not automatically attempt recovery.
+A hardware batch turns the cell off before handling the electrode, lifts vertically at the current station before transferring at travel height, inserts/releases the carrier, waits for settling, runs the configured methods, turns the cell off, retrieves, dips in the rinse beaker, and returns to the exact original rack slot. If measurement or movement fails, it stops and records the failure; it does not automatically attempt recovery.
 
 **Stop is a software command, not a physical emergency stop.** Robot stopping is limited by the DobotLink RPC response time and controller behaviour. Workspace limits constrain endpoints; they do not model obstacles, joint limits or collision-free paths. Use the hardware emergency-stop facility when needed. The defaults are simulation placeholders and must be calibrated.
 
@@ -149,7 +164,7 @@ The pneumatic gripper pump is turned off by device disconnection. After a stop, 
 
 ## Data and failure records
 
-Every batch creates a unique folder under `runs/` with the configuration snapshot, `events.json`, `summary.json`, and per-electrode CSVs. Hardware acquisition also saves the SDK JSON Lines stream. CSV current is normalized to µA and potential to V; unsupported units fail the measurement rather than being mislabelled. CSV time is **nominal CV sample time** (`step / scan_rate`), since CV callbacks provide E/I rather than measured timestamps; `time_source` makes this explicit. Simulation uses protocol timestamps. `synthetic` identifies simulated versus measured values.
+Every batch creates a unique folder under `runs/` with the configuration snapshot, `events.json`, `summary.json`, and per-electrode CSVs. Hardware acquisition also saves the SDK JSON Lines stream. CSV current is normalized to µA and potential to V; unsupported units fail the measurement rather than being mislabelled. CV and LSV use nominal sample time from step size and scan rate. CA and OCP use the SDK time channel. See `time_source` in each file. Simulation uses protocol timestamps. `synthetic` identifies simulated versus measured values.
 
 CSV rows are flushed as they arrive. Partial measurements survive cancellation and are marked stopped/failed. Failed cell-off or robot-stop cleanup is recorded explicitly. No retrieval or rinse proceeds after measurement failure. Summary grip state represents commands, not detected electrode presence.
 

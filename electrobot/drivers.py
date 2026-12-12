@@ -31,6 +31,8 @@ class DobotRobot:
         self.diagnostics={'target':None,'actual':None,'fault':'','alarms':[],'alarm_monitor':'not checked','preflight':'not checked'}
         self._planning_queue_paused=False
         self._last_limit_query=0.0
+        self._verified=None
+        self._queries=0
         self._applied_speed=None
         self._checked=set(); self._check_control=None
     def diagnostic(self,**values):
@@ -41,17 +43,21 @@ class DobotRobot:
         message=f'{reason}\nPhase: {self.diagnostics.get("phase","unspecified")}\nRequested: {fmt(target)}\nReported: {fmt(actual)}'
         if self.diagnostics.get('phase','').startswith('route validation:') and self.diagnostics.get('last_query_pose'):
             message+=f'\nLast reachability query: {fmt(self.diagnostics["last_query_pose"])}'
+        self._verified=None
         self.diagnostic(fault=message); return RuntimeError(message)
     def read_alarms(self):
         raw=None
         try:
             raw=self.arm.cmds.get_alarms_state(); codes=alarm_codes(raw)
         except Exception as exc:
+            self._verified=None
             self.diagnostic(alarm_raw=raw,alarm_monitor='unavailable: '+str(exc)); return None
         self.diagnostic(alarms=codes,alarm_raw=raw,alarm_monitor='available')
         return codes
     def check_alarms(self):
         codes=self.read_alarms()
+        if codes is None and getattr(self,'batch_active',False):
+            raise self._fault('Alarm feedback unavailable during batch. Inspect connection before homing.')
         if codes:
             raise self._fault('Controller alarm: '+', '.join(f'{c} (0x{c:02X}: {alarm_description(c)})' for c in codes)+'. Stop; inspect the robot, clear alarms explicitly, then home before motion.')
     def poll_health(self):
@@ -98,28 +104,51 @@ class DobotRobot:
             self._planning_queue_paused=True
         self.diagnostics['last_query_pose']=dict(zip(('x','y','z','r'),target))
         # Leave idle time between expensive firmware inverse-kinematics queries.
-        self.control.wait(max(0.0,self.LIMIT_QUERY_INTERVAL-(time.monotonic()-self._last_limit_query)))
+        interval=.5 if self.s.conservative_queries else self.LIMIT_QUERY_INTERVAL
+        if self.s.conservative_queries and self._queries and self._queries%50==0:
+            self.control.wait(2)
+        self.control.wait(max(0.0,interval-(time.monotonic()-self._last_limit_query)))
+        started=time.monotonic()
+        self._queries+=1
         try:
             response=response_params(self.arm.cmds._call('CheckPoseLimit',call_timeout=self.s.robot_timeout,
                 isJoint=False,**dict(zip(('x','y','z','r'),target))))
         finally:
             self._last_limit_query=time.monotonic()
+            self.diagnostics.update(query_count=self._queries,last_query_ms=round(1000*(self._last_limit_query-started),2))
         limited=response.get('isLimited') if isinstance(response,dict) else None
         if type(limited) is not bool: raise ValueError('Missing boolean isLimited in controller response')
         self.check_alarms()
         return limited
     def preflight_route(self,route):
+        from .layout_planner import signature
+        previous_check,self._verified=self._verified,None
+        self._queries=0
         self._checked.clear(); self._check_control=self.control
-        self.pose()
+        actual=self.pose()
+        key=(signature(self.s),tuple(actual[k] for k in ('x','y','z','r')),self.s.conservative_queries)
+        if (self.s.reuse_route_check and self.s.controller_preflight and self.homed and previous_check
+                and previous_check[0]==key and time.monotonic()-previous_check[1]<120):
+            self._checked.update(previous_check[2])
+        reused=self._checked.copy()
+        started=time.monotonic()
+        self.diagnostics.update(query_count=0,reused_samples=0,last_query_pose=None)
         self.diagnostic(rejected_pose=None,phase='route validation: before queries')
         self.check_alarms()
         previous=route[0][1]
         for i,(label,target) in enumerate(route):
             self.diagnostic(phase='route validation: checking '+label,preflight=f'Checking {i+1}/{len(route)}: {label}',target=dict(zip(('x','y','z','r'),target)))
-            for sample in segment_samples(previous,target,self.s.reachability_step): self.check_pose(sample,label)
+            for sample in segment_samples(previous,target,self.s.reachability_step):
+                reused.discard(tuple(round(v,6) for v in sample))
+                self.check_pose(sample,label)
             self.diagnostic(phase='route validation: after '+label)
             self.check_alarms()
             previous=target
+        self._checked.difference_update(reused)
+        if self.s.controller_preflight and self.homed and self.diagnostics.get('alarm_monitor')=='available' and not previous_check and self.s.reuse_route_check:
+            self._verified=(key,time.monotonic(),self._checked.copy())
+        self.diagnostic(preflight_seconds=round(time.monotonic()-started,3),
+                        reused_samples=len(self._checked)-self._queries)
         self.diagnostic(fault='',preflight=('Controller sampled route passed; not a collision check' if self.s.controller_preflight else 'Controller check disabled; application bounds '+('enabled' if self.s.workspace_enabled else 'disabled')))
     def _apply_speed(self):
         speed=(self.s.robot_velocity,self.s.robot_acceleration,self.s.robot_direct_speed)
@@ -159,6 +188,8 @@ class DobotRobot:
         pose=self.arm.get_pose()
         if not all(math.isfinite(float(pose[k])) for k in ('x','y','z','r')):
             raise RuntimeError('Robot returned an invalid pose')
+        if self._verified and tuple(pose[k] for k in ('x','y','z','r'))!=self._verified[0][1]:
+            self._verified=None
         self.diagnostic(actual=dict(pose)); self.pose_callback(pose); return pose
     def _wait_index(self,index,timeout,target=None,feed=None):
         if not callable(index) and type(index) is not int: raise RuntimeError('Dobot did not return a queued command index')
@@ -199,12 +230,14 @@ class DobotRobot:
             except Exception as cleanup: self.diagnostic(fault=self.diagnostics['fault']+'\nRobot stop failed: '+str(cleanup))
             raise
     def home(self):
+        self._verified=None
         self.diagnostic(phase="homing")
         self.control.check(); self.check_alarms(); self.arm.cmds.queue_start(); self._planning_queue_paused=False
         self.diagnostic(target=dict(zip(('x','y','z','r'),(200.,0.,0.,0.))),rejected_pose=None)
         self._wait_index(self.arm.home(wait=False),self.s.home_timeout,(200.0,0.0,0.0,0.0))
         self.homed=True; self._checked.clear(); self.diagnostic(fault='',preflight='Not checked after homing')
     def move(self,pose):
+        self._verified=None
         self.diagnostic(phase="individual move validation")
         if not self.homed: raise RuntimeError('Home the robot in Manual robot before moving')
         target=tuple(pose) if len(pose)==4 else (*pose,self.s.tool_r)
@@ -272,6 +305,7 @@ class DobotRobot:
             self.diagnostic(preflight=f'Prepared {len(plan.get("shortcut_edges",[]))} controller-checked shortcut segments')
 
     def transfer(self,points):
+        self._verified=None
         """Queue fixed-Z/R MOVL segments; no native CP blending is claimed."""
         if not self.s.continuous_motion:
             for point in points: self.move(point)
@@ -346,6 +380,7 @@ class DobotRobot:
         self.holding=False; self.gripper_state='fully_open'
         self.control.wait(self.s.grip_dwell)
     def stop(self):
+        self._verified=None
         self.homed=False
         if self.arm is not None:
             self.arm.cmds.queue_stop(); self.arm.cmds.queue_clear()
@@ -384,6 +419,15 @@ class PalmSensPotentiostat:
             except Exception: pass
             raise
     def method(self,s):
+        if s.technique=='OCP':
+            return self.sdk.OpenCircuitPotentiometry(interval_time=s.interval_s,run_time=s.duration_s)
+        if s.technique in ('CA','LSV'):
+            cr=CURRENT_RANGES[s.current_range_ua]
+            common=dict(current_range={'min':cr,'max':cr},general={'power_frequency':s.power_frequency},equilibration_time=0.)
+            if s.technique=='CA':
+                return self.sdk.ChronoAmperometry(potential=s.start_v,interval_time=s.interval_s,run_time=s.duration_s,**common)
+            return self.sdk.LinearSweepVoltammetry(begin_potential=s.start_v,end_potential=s.end_v,
+                step_potential=s.step_v,scanrate=s.scan_rate,**common)
         if not math.isclose(s.end_v,s.start_v,abs_tol=1e-9):
             raise ValueError('PalmSens CV ends at its start potential')
         cr=CURRENT_RANGES[s.current_range_ua]
@@ -404,6 +448,19 @@ class PalmSensPotentiostat:
             try:
                 unit=str(data.y_array.unit).replace('μ','u').replace('µ','u').strip()
                 factors={'A':1e6,'mA':1e3,'uA':1,'nA':.001,'pA':.000001}
+                if s.technique in ('CA','OCP'):
+                    xunit=str(data.x_array.unit).strip()
+                    if xunit not in ('s','ms'): raise ValueError(f'Unexpected time unit {xunit}')
+                    for row in data.new_datapoints():
+                        t=float(row['x'])*(.001 if xunit=='ms' else 1)
+                        if s.technique=='CA':
+                            if unit not in factors: raise ValueError(f'Unexpected current unit {unit}')
+                            point(t,s.start_v,float(row['y'])*factors[unit])
+                        else:
+                            if unit not in ('V','mV'): raise ValueError(f'Unexpected potential unit {unit}')
+                            point(t,float(row['y'])*(.001 if unit=='mV' else 1),None)
+                        count+=1
+                    return
                 if unit not in factors: raise ValueError(f'Unsupported PalmSens current unit: {unit}')
                 xunit=str(data.x_array.unit).strip()
                 if xunit not in ('V','mV'): raise ValueError(f'Unsupported potential unit: {xunit}')
@@ -414,7 +471,7 @@ class PalmSensPotentiostat:
         async def acquire():
             control.check()
             task=asyncio.create_task(self.manager.measure(method,callback=callback,stream=str(stream) if stream else None))
-            deadline=time.monotonic()+s.potential_points()[-1][0]+s.sdk_timeout
+            deadline=time.monotonic()+(s.duration_s if s.technique in ('OCP','CA') else s.potential_points()[-1][0])+s.sdk_timeout
             try:
                 while not task.done():
                     if control.cancel.is_set(): raise Cancelled()

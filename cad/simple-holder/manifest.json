@@ -1,0 +1,272 @@
+{
+  "design": "single-wire-dry-trial",
+  "units": "mm",
+  "files": {
+    "sleeve.stl": {
+      "solids": 1,
+      "size_mm": [
+        26.0,
+        26.0,
+        24.0
+      ],
+      "sha256": "e88ec31577f2fad1585a00f3aeb69afe7b7ee8dc00bec6117e2d5a667e927a69"
+    },
+    "cup.stl": {
+      "solids": 1,
+      "size_mm": [
+        36.0,
+        35.945,
+        13.6
+      ],
+      "sha256": "78d12cecdbf8746f87881f217e6d1d4b1250e9a3721f0fd8c814d559ec00f277"
+    },
+    "pair.stl": {
+      "solids": 2,
+      "size_mm": [
+        69.0,
+        35.945,
+        24.0
+      ],
+      "sha256": "e10da4c4edf5fec3d0aaafeb9c240f13221a59892c59656f6e9be60ee912dbf8"
+    }
+  },
+  "inputs": {
+    "trial": {
+      "bore": 6.2,
+      "screw_pilot": 3.2,
+      "screw_z": 18.5,
+      "wire_diameter": 1.0,
+      "groove_width": 1.4,
+      "groove_depth": 0.6,
+      "rail_radius": 5.5,
+      "bend_start": 6.0,
+      "short_end": -7.5,
+      "tail_length_from_axis": 29.0,
+      "tail_slot_width": 2.6,
+      "tail_relief_start": 9.0,
+      "tail_relief_depth": 0.8,
+      "entry_bevel": 1.4,
+      "body_length_assumption": "110 mm overall including the terminal, estimated 20 mm exposed. Use measured flange-to-tip drop for any real setup.",
+      "purpose": "Unverified dry comparison on a 6 mm dummy. The single solid wire is fixed in the floor. It replaces both flat bars only in this alternative."
+    },
+    "carrier": {
+      "electrode_diameter": 6.0,
+      "electrode_length_estimate": 60.0,
+      "holder_bore": 6.1,
+      "holder_height": 24.0,
+      "holder_lower_diameter": 18.0,
+      "holder_lower_height": 10.0,
+      "holder_grip_diameter": 22.0,
+      "holder_flange_diameter": 26.0,
+      "holder_flange_height": 3.0,
+      "split_gap": 0.4,
+      "bolt_x": 6.3,
+      "bolt_z": 18.5,
+      "bolt_hole": 3.4,
+      "bolt_flat_y": 5.0,
+      "nut_af": 5.8,
+      "nut_depth": 3.0,
+      "washer_id": 8.0,
+      "washer_od": 14.0,
+      "washer_thickness": 1.0,
+      "holder_wire_y": -5.5,
+      "wire_hole": 1.8,
+      "wire_max_od": 1.4,
+      "insert_id": 18.6,
+      "insert_od": 34.0,
+      "insert_height": 13.6,
+      "insert_floor": 4.0,
+      "insert_flange_od": 36.0,
+      "insert_flange_height": 2.0,
+      "insert_through_hole": 8.0,
+      "bar_length": 10.0,
+      "bar_width": 5.0,
+      "bar_thickness": 1.0,
+      "bar_inner_x": 4.5,
+      "bar_slot_clearance": 0.3,
+      "bar_seat_depth": 0.6,
+      "wire_route_radius": 12.5,
+      "wire_groove_width": 2.0,
+      "wire_groove_depth": 1.8,
+      "cover_thickness": 1.2,
+      "stand_height": 60.0,
+      "stand_od": 60.0,
+      "stand_socket_diameter": 34.4,
+      "stand_top_thickness": 4.0,
+      "stand_leg_diameter": 8.0,
+      "stand_leg_radius": 24.0,
+      "printer_bed": [
+        220.0,
+        220.0
+      ],
+      "printer_height": 250.0,
+      "provenance": "6 mm electrode diameter confirmed. 60 mm body length is a photo estimate. All manufactured dimensions are provisional dry-fit values. Washer is nominal 8 x 14 x 1 mm copper; bars are cut from 1 mm copper sheet. Wire insulation OD, not AWG, determines fit. No cell-cap dimensions or wet sealing interface are assumed."
+    },
+    "cap": {
+      "flange_diameter": 55.0,
+      "base_plate_thickness": 5.0,
+      "deck_thickness": 6.0,
+      "cell_thread_nominal_diameter": 43.0,
+      "cell_thread_diametral_allowance": 0.3,
+      "cell_thread_pitch": 2.0,
+      "cell_thread_depth": 0.8,
+      "cell_thread_length": 10.0,
+      "thread_lead_length": 1.0,
+      "we_xy": [
+        9.0,
+        0.0
+      ],
+      "we_socket_diameter": 34.4,
+      "we_pedestal_diameter": 37.0,
+      "we_socket_rise": 13.3,
+      "we_through_bore": 8.6,
+      "we_cable_slot_width": 4.0,
+      "we_cable_slot_bottom": 6.3,
+      "compact_insert_flange_diameter": 36.0,
+      "fixed_electrode_xy": [
+        [
+          -11.5,
+          9.0
+        ],
+        [
+          -11.5,
+          -9.0
+        ]
+      ],
+      "fixed_electrode_through_bore": 7.2,
+      "fixed_fitting_access_diameter": 13.0,
+      "fixed_fitting_head_envelope_diameter": 11.0,
+      "fixed_fitting_head_height": 5.5,
+      "fixed_thread_nominal_diameter": 9.0,
+      "fixed_thread_diametral_allowance": 0.4,
+      "fixed_thread_pitch": 1.6666666666666667,
+      "fixed_thread_depth": 0.5,
+      "fixed_thread_engagement": 10.5,
+      "gas_xy": [
+        [
+          -5.5,
+          16.0
+        ],
+        [
+          -5.5,
+          -16.0
+        ]
+      ],
+      "gas_bore": 4.0,
+      "mount_bolt_xy": [
+        [
+          -24.0,
+          0.0
+        ],
+        [
+          0.0,
+          24.0
+        ],
+        [
+          0.0,
+          -24.0
+        ]
+      ],
+      "mount_hole": 3.4,
+      "mount_nut_af": 5.8,
+      "mount_nut_depth": 2.6,
+      "mount_blind_depth": 4.0,
+      "printer_bed": [
+        220.0,
+        220.0
+      ],
+      "printer_height": 250.0,
+      "provenance": "User-estimated 55 mm main flange, 43 mm external cell thread and 2 mm pitch. Black fitting opening 7 mm is user-confirmed; its 9 mm thread and six layers per cm are estimates. Right-handed truncated helical thread forms, engagement lengths, printed allowances, gas bores and all port coordinates are provisional. Fit gauges must establish compatibility; no measured glass bore, gasket profile, cell depth, liquid level or gripper envelope is available."
+    },
+    "rack": {
+      "pitch": 40.0,
+      "end_margin": 28.0,
+      "side_margin": 24.0,
+      "deck_thickness": 6.0,
+      "seat_diameter": 19.2,
+      "lead_in": 1.0,
+      "slot_width": 10.0,
+      "frame_heights": [
+        80.0,
+        100.0
+      ],
+      "frame_thickness": 12.0,
+      "bolt_inset": 12.0,
+      "electrode_total": 110.0,
+      "exposed_terminal_estimate": 20.0,
+      "extra_tip_projection": 0.0,
+      "tip_gap_target": 10.0,
+      "trial_lift": 15.0,
+      "printer_xyz": [
+        220.0,
+        220.0,
+        250.0
+      ],
+      "provenance": "Trial dimensions in mm. The user described 11 cm including the terminal, interpreted as 110 mm total. The estimated 20 mm above the holder is unmeasured. Include only projection beyond the stated length in extra_tip_projection. Verify actual flange-to-tip drop before printing the frames."
+    }
+  },
+  "checks_mm": {
+    "rail_top_above_floor": 0.4,
+    "guide_radial_play": 0.3,
+    "radial_track_margin_with_groove_play": 1.0,
+    "cable_slot_side_margin": 0.423,
+    "bore_offset_when_clamped": 0.1,
+    "tip_radial_play_at_entry": 1.0,
+    "guide_entry_radial_play": 1.7,
+    "flange_rim_gap": 1.8,
+    "washer_to_rack_after_lift": 4.0,
+    "rack_radial_play": 0.6,
+    "holder_flange_z": 23.1,
+    "flange_above_gasket": 28.1,
+    "estimated_drop": 76.0,
+    "estimated_tip_below_gasket": 47.9,
+    "estimated_tip_below_plug": 37.9
+  },
+  "plate_centres_xy": {
+    "sleeve": [
+      16,
+      20
+    ],
+    "cup": [
+      54,
+      20
+    ]
+  },
+  "assembly": "Cap base/deck interface Z=0. Translate cup. Rotate printed sleeve 180 deg around X before translating.",
+  "translations": {
+    "cup": [
+      9.0,
+      0.0,
+      7.7
+    ],
+    "sleeve": [
+      9.0,
+      0.0,
+      37.1
+    ]
+  },
+  "quantity": "One sleeve per electrode, one cup per station. Pair contains one each.",
+  "wire_path_xy_before_rotation_mm": [
+    [
+      -5.5,
+      -7.5
+    ],
+    [
+      -5.5,
+      6.000000000000001
+    ],
+    [
+      5.5,
+      6.0
+    ],
+    [
+      5.5,
+      -29.0
+    ]
+  ],
+  "wire_bend": "Upper semicircle, 180 degrees from left to right. Extend long tail as needed.",
+  "rotate_wire_about_z_degrees": -17.94617,
+  "wire_axis_z": 3.9,
+  "notes": "Dry geometry only. Ring, wire, socket, retention screw and electrode are separate.",
+  "geometry_id": "d2958de0a9404a72"
+}

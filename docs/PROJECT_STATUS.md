@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-12. Update this document when capabilities or physical evidence change. Source code describes behavior; a passing mocked test is not a lab commissioning result.
 
+## 2026-12-12 simplified WE contact trial
+
+The user confirmed that the top pin and any shoulder are narrower than the 6 mm body, so a sleeve can slide on from above. The [new dry trial](../cad/simple-holder/README.md) uses a recessed nylon screw and the existing copper washer. One fixed U-shaped wire in a removable cup gives two landing zones and a single external lead. This is a proposed alternative to the separately wired bars. A failed tail disables both contacts.
+
+The two parts pass nominal mesh and interface checks and an offline H2C slice. The rod enters an 8 mm opening before the pilot engages. Measure pin size, clamp retention, tip alignment, contact resistance after release and actual cell depth. The flange is 28.1 mm above the gasket land. The rack's provisional 76 mm drop predicts 47.9 mm below that land, 30 mm deeper than the old cap example. No physical test or change to taught positions.
+
 ## 2026-12-12 modular platform setup
 
 The preferred new setup is four eight-seat modules with a common rack and cell seat height and aligned rinse rim. Five top-level Settings pages replace the previous seven. Existing profiles remain available. One to six modules can be placed independently, with full-module queue selection, placement PDF, rack quantities and spacer export. The 32-slot example is an uncommissioned starting geometry. Measured dimensions, reference teaching and controller checks are required. No claim is made that every position is reachable.

@@ -168,6 +168,10 @@ The dry metal band, conductor, terminal socket, clamp hardware and stationary co
 
 The annular copper washer and two flat fixed bars are modelled for interface checks and preview overlays but are not printed. The holder includes a wire passage/joint recess; symmetric underside insert grooves and tail vias meet at a common WE junction. A separate taped cover is not a liquid seal. The stand provides an independent test socket; no existing cell cap, rack interface or taught Z is changed. Validation covers mesh connectivity, rod/wire/M3 clearance, actual washer/bar contact area, sampled straight insertion, stand/cover interfaces, print orientation and XY/Z bed fit. Previews use orthographic depth-buffer rendering of the generated meshes. Tests do not establish printed fit, clamp retention, continuity or chemical compatibility.
 
+### Single-wire alternative
+
+`cad/simple-holder/generate.py` combines trial dimensions with the existing fixed-contact, rectangular rack and compact cap configurations. It reuses the rack and cap interface calculations and checks the sleeve against both insert styles. One continuous conductor has two supported tracks in the cup and one tail aligned to the cap slot. The sleeve prints grip down. Its manifest records the X half-turn before translation, the cap coordinate frame, plate offsets and dry assumptions. This standalone trial leaves the application and existing exports unchanged.
+
 ### Photo-informed robotic glass-cell cap
 
 `robot_cell_cap.py` consumes standalone cap dimensions plus the existing fixed-contact configuration, overriding only the contact insert flange to 36 mm. The holder and wire cover are reused geometrically; the original 38 mm flange slightly interferes with a fixed-electrode path in this compact layout. The upper deck and lower threaded base share Z=0 at their mating faces; base gasket land is at Z=-5 mm. `stack_interfaces()` derives the cartridge/cover/holder origins and nominal electrode tip, without altering lab Settings or taught poses.

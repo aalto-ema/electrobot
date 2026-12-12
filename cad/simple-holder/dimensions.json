@@ -1,0 +1,18 @@
+{
+  "bore": 6.2,
+  "screw_pilot": 3.2,
+  "screw_z": 18.5,
+  "wire_diameter": 1.0,
+  "groove_width": 1.4,
+  "groove_depth": 0.6,
+  "rail_radius": 5.5,
+  "bend_start": 6.0,
+  "short_end": -7.5,
+  "tail_length_from_axis": 29.0,
+  "tail_slot_width": 2.6,
+  "tail_relief_start": 9.0,
+  "tail_relief_depth": 0.8,
+  "entry_bevel": 1.4,
+  "body_length_assumption": "110 mm overall including the terminal, estimated 20 mm exposed. Use measured flange-to-tip drop for any real setup.",
+  "purpose": "Unverified dry comparison on a 6 mm dummy. The single solid wire is fixed in the floor. It replaces both flat bars only in this alternative."
+}

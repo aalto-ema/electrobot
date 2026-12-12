@@ -19,6 +19,7 @@ def signature(s):
           'position_tolerance','controller_preflight','beaker_diameter','rinse_beaker_diameter',
           'shoulder_diameter','rod_diameter','we_clearance','rinse_x','rinse_y','rinse_z')
     values={k:v for k,v in asdict(s).items() if k in keys or k.startswith(('rack_','holder_','cell_','workspace_')) and k!='workspace_map'}
+    if s.platform: values['platform']=s.platform
     return hashlib.sha256(json.dumps(values,sort_keys=True,allow_nan=False).encode()).hexdigest()
 
 

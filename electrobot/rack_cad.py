@@ -20,6 +20,8 @@ def rack_geometry(s):
 
 
 def export_rack(s,folder):
+    if s.platform:
+        return export_platform(s,folder)
     if s.rack_design=='lattice':
         from .lattice_rack import export_lattice
         return export_lattice(s,folder)
@@ -61,3 +63,53 @@ def export_rack(s,folder):
           'note':'Print base down. Blind sockets may touch active tips; use dummy rods first. Rack gripping Z must be taught after assembly; it does not determine printed height. No flag-electrode insert yet.'}
     (folder/'rack_manifest.json').write_text(json.dumps(meta,indent=2)+'\n')
     return folder/'electrode_rack.stl'
+
+
+def export_platform(s,folder):
+    """Reuse the checked rack plates, with a placement manifest for this installation."""
+    import shutil
+    import trimesh
+    from .platform_geometry import robot,rotate,slot
+    s.validate()
+    p=s.platform
+    folder=Path(folder)
+    folder.mkdir(parents=True,exist_ok=True)
+    source=Path(__file__).resolve().parents[1]/'cad'/'rectangular-rack'
+    design=json.loads((source/'manifest.json').read_text())
+    plate=f"rack_{int(p['frame'])}_print.stl"
+    for file in (plate,'test_print.stl'):
+        shutil.copyfile(source/file,folder/file)
+    shutil.copyfile(source/'README.md',folder/'RACK.md')
+    shutil.copyfile(source/'assembly-preview.png',folder/'assembly-preview.png')
+    modules=[]
+    for i,(x,y,angle) in enumerate(p['modules']):
+        dx,dy=rotate(-88,-44,angle)
+        modules.append(dict(name=chr(65+i),origin_xy=robot(p,x+dx,y+dy),
+                            rotation_deg=angle+p['base'][2]))
+    positions=[dict(address=s.address(i),seat_xyz=pose,exit_xy=slot(p,i,True))
+               for i,pose in enumerate(s.rack_export_positions(),1)]
+    supports={}
+    for name in ('cell','rinse'):
+        h=p['frame']+6-p[name+'_height']
+        if h<=0: continue
+        if h<.4: raise ValueError('Support below 0.4 mm. Use a shim or revise station dimensions.')
+        diameter=p[name+'_diameter']
+        mesh=trimesh.creation.cylinder(radius=diameter/2,height=h,sections=96)
+        mesh.apply_translation([0,0,h/2])
+        filename=name+'_spacer.stl'
+        mesh.export(folder/filename)
+        supports[filename]=dict(height=h,diameter=diameter,quantity=1)
+    meta=dict(design='Eight-seat rectangular rack',geometry_id=design['geometry_id'],
+              units='mm',frame=p['frame'],print_plate=plate,quantity=len(modules),
+              coordinates='Robot XY, rotation from +X, deck origin near left. Z is taught tool Z.',
+              modules=modules,positions=positions,supports=supports,platform=p)
+    (folder/'rack_manifest.json').write_text(json.dumps(meta,indent=2))
+    (folder/'ASSEMBLY.md').write_text(
+        f'# Electrobot platform\n\nPrint {len(modules)} copies of {plate}, one per module. '
+        'Dry-fit test_print.stl first. See RACK.md for fastening and holder checks. '
+        'Use the placement PDF and rack_manifest.json for origins and rotations.\n\n'
+        'Print each spacer listed below once, flat side down. These are nominal height spacers. '
+        'Provide independent vessel retention and verify tip clearance, cable routing and wet compatibility. '
+        'Teach robot Z independently. Test with dummy electrodes before operation.\n\n'
+        +''.join(f"- {file} at {info['height']:g} mm high\n" for file,info in supports.items()))
+    return folder/plate

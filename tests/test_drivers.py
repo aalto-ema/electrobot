@@ -31,8 +31,8 @@ class FakeArm:
     def disconnect(self): self.calls.append('disconnect')
     def set_speed(self,*args): self.calls.append(('speed',args))
     def get_pose(self): return dict(self.current)
-    def home(self,wait):
-        self.calls.append(('home',wait)); self.current={'x':200.,'y':0.,'z':0.,'r':0.}; self.index+=1; return self.index
+    def home(self,*target,wait):
+        self.calls.append(('home',wait)); self.current=dict(zip('xyzr',target or (200.,0.,0.,0.))); self.index+=1; return self.index
     def move_to(self,*pose,**kwargs):
         self.calls.append(('move',pose,kwargs)); self.index+=1
         if not self.mismatch: self.current=dict(zip(('x','y','z','r'),pose))
@@ -174,7 +174,21 @@ class DriverTests(unittest.TestCase):
             report=json.loads((output/'robot-diagnostics.json').read_text())
             self.assertIn('Controller rejected',report['fault']); self.assertEqual(report['target']['z'],100)
             self.assertFalse(list(output.glob('*.csv')))
-        self.assertFalse(r.homed); r.disconnect()
+        self.assertTrue(r.homed)
+        self.assertIn('Homing retained',r.diagnostics['preflight'])
+        r.disconnect()
+
+    def test_home_destination(self):
+        r=self.robot(home_x=215.,home_y=-20.,home_z=34.,home_r=5.)
+        r.home()
+        self.assertEqual(r.pose(),dict(x=215,y=-20,z=34,r=5))
+        r.stop()
+        r.arm.limited=lambda p: True
+        with self.assertRaisesRegex(RuntimeError,'Home target rejected'): r.home()
+        self.assertFalse(r.homed)
+        self.assertEqual(r.arm.calls.count(('home',False)),1)
+        r.disconnect()
+
     def test_motion_mismatch_stops_queue(self):
         r=self.robot(motion_timeout=.15); r.home(); r.arm.mismatch=True
         with patch.dict('sys.modules',{'dobotkit':SimpleNamespace(PTPMode=SimpleNamespace(MOVL_XYZ=2))}),self.assertRaises(TimeoutError):

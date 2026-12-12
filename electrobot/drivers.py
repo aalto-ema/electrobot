@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 from .engine import Cancelled
-from .robot_checks import segment_samples,response_params,alarm_codes,alarm_description
+from .robot_checks import TargetRejected,segment_samples,response_params,alarm_codes,alarm_description
 
 CURRENT_RANGES={.001:'1nA',.01:'10nA',.1:'100nA',1:'1uA',10:'10uA',100:'100uA',1000:'1mA',10000:'10mA'}
 
@@ -44,7 +44,7 @@ class DobotRobot:
         if self.diagnostics.get('phase','').startswith('route validation:') and self.diagnostics.get('last_query_pose'):
             message+=f'\nLast reachability query: {fmt(self.diagnostics["last_query_pose"])}'
         self._verified=None
-        self.diagnostic(fault=message); return RuntimeError(message)
+        self.diagnostic(fault=message,stationary_rejection=False); return RuntimeError(message)
     def read_alarms(self):
         raw=None
         try:
@@ -65,19 +65,26 @@ class DobotRobot:
         try: self.check_alarms()
         except RuntimeError:
             if self.homed: self.stop()
+    def stationary_rejection(self):
+        # Only called before any gripper/motion command for this request.
+        if self.homed and not self.holding and not self.control.cancel.is_set() and self.read_alarms()==[]:
+            self.diagnostic(stationary_rejection=True,preflight='Target rejected before motion. Adjust the target and recheck. Homing retained.')
+            return True
+        return False
+
     def clear_alarms(self):
         self.control.check()
         self.stop()
         self.arm.cmds._call('ClearAllAlarmsState',call_timeout=self.s.robot_timeout)
         self.homed=False; self._checked.clear()
         self.check_alarms()
-        self.diagnostic(fault=('Alarm clear command sent; feedback unavailable.' if self.diagnostics['alarm_monitor']!='available' else 'Alarms cleared explicitly.')+' Inspect the route and home before motion.')
+        self.diagnostic(stationary_rejection=False,fault=('Alarm clear command sent; feedback unavailable.' if self.diagnostics['alarm_monitor']!='available' else 'Alarms cleared explicitly.')+' Inspect the route and home before motion.')
     def check_pose(self,target,label):
         self.control.check()
         try: self.s.validate_pose(target)
         except ValueError as exc:
             self.diagnostic(rejected_pose=dict(zip(('x','y','z','r'),target)),preflight='Rejected by configured bounds: '+label)
-            raise ValueError(str(self._fault('Configured workspace rejected '+label+': '+str(exc)))) from exc
+            raise TargetRejected(str(self._fault('Configured workspace rejected '+label+': '+str(exc)))) from exc
         if not self.s.controller_preflight:
             self.diagnostic(preflight='Controller reachability disabled; application bounds '+('enabled' if self.s.workspace_enabled else 'disabled')); return
         if self._check_control is not self.control:
@@ -92,7 +99,7 @@ class DobotRobot:
             raise self._fault('Controller reachability query unavailable: '+str(exc)+'. No movement commanded by this check. If this firmware does not support CheckPoseLimit, the check can be explicitly disabled in Workspace; this reduces protection.') from exc
         if limited:
             self.diagnostic(rejected_pose=dict(zip(('x','y','z','r'),target)),preflight='Rejected: '+label)
-            raise self._fault('Controller rejected '+label+f' at sampled XYZ/R {tuple(round(v,2) for v in target)} as outside its pose limits. This check commanded no movement; check travel Z and station coordinates.')
+            raise TargetRejected(str(self._fault('Controller rejected '+label+f' at sampled XYZ/R {tuple(round(v,2) for v in target)} as outside its pose limits. This check commanded no movement; check travel Z and station coordinates. Correct the layout and check the route again.')))
         self._checked.add(key)
     def controller_limited(self,target):
         """Query only; deliberately independent of the user's workspace bounds."""
@@ -149,7 +156,7 @@ class DobotRobot:
             self._verified=(key,time.monotonic(),self._checked.copy())
         self.diagnostic(preflight_seconds=round(time.monotonic()-started,3),
                         reused_samples=len(self._checked)-self._queries)
-        self.diagnostic(fault='',preflight=('Controller sampled route passed; not a collision check' if self.s.controller_preflight else 'Controller check disabled; application bounds '+('enabled' if self.s.workspace_enabled else 'disabled')))
+        self.diagnostic(fault='',stationary_rejection=False,preflight=('Controller sampled route passed; not a collision check' if self.s.controller_preflight else 'Controller check disabled; application bounds '+('enabled' if self.s.workspace_enabled else 'disabled')))
     def _apply_speed(self):
         speed=(self.s.robot_velocity,self.s.robot_acceleration,self.s.robot_direct_speed)
         if speed!=self._applied_speed:
@@ -231,11 +238,24 @@ class DobotRobot:
             raise
     def home(self):
         self._verified=None
-        self.diagnostic(phase="homing")
-        self.control.check(); self.check_alarms(); self.arm.cmds.queue_start(); self._planning_queue_paused=False
-        self.diagnostic(target=dict(zip(('x','y','z','r'),(200.,0.,0.,0.))),rejected_pose=None)
-        self._wait_index(self.arm.home(wait=False),self.s.home_timeout,(200.0,0.0,0.0,0.0))
-        self.homed=True; self._checked.clear(); self.diagnostic(fault='',preflight='Not checked after homing')
+        self.homed=False
+        self.diagnostic(phase="homing",stationary_rejection=False)
+        target=self.s.home_target()
+        self.diagnostic(target=dict(zip(('x','y','z','r'),target)),rejected_pose=None)
+        self.control.check()
+        self.check_alarms()
+        custom=target!=(200.,0.,0.,0.)
+        if custom:
+            self.s.validate_pose(target)
+            if self.controller_limited(target):
+                raise self._fault('Custom Home target rejected. Check Calibration → Home.')
+        self.control.check()
+        self.arm.cmds.queue_start()
+        self._planning_queue_paused=False
+        index=self.arm.home(*target,wait=False) if custom else self.arm.home(wait=False)
+        self._wait_index(index,self.s.home_timeout,target)
+        self.check_alarms()
+        self.homed=True; self._checked.clear(); self.diagnostic(fault='',stationary_rejection=False,preflight='Not checked after homing')
     def move(self,pose):
         self._verified=None
         self.diagnostic(phase="individual move validation")
@@ -244,7 +264,7 @@ class DobotRobot:
         self.diagnostic(target=dict(zip(('x','y','z','r'),target)),rejected_pose=None)
         self.control.check()
         try: self.s.validate_pose(target)
-        except ValueError as exc: raise ValueError(str(self._fault('Configured workspace rejected target: '+str(exc)))) from exc
+        except ValueError as exc: raise TargetRejected(str(self._fault('Configured workspace rejected target: '+str(exc)))) from exc
         self.check_alarms()
         current=self.pose()
         for sample in segment_samples(tuple(current[k] for k in ('x','y','z','r')),target,self.s.reachability_step): self.check_pose(sample,'requested move')

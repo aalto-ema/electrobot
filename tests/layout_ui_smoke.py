@@ -22,7 +22,7 @@ with patch.object(DobotRobot,'LIMIT_QUERY_INTERVAL',0),tempfile.TemporaryDirecto
         while w.busy and time.monotonic()<deadline: app.processEvents(); time.sleep(.005)
         app.processEvents(); assert not w.busy
     try:
-        idle(); w.open_layout_wizard(); wizard=w.layout_wizard
+        idle(); w.apply_settings(Settings()); w.open_layout_wizard(); wizard=w.layout_wizard
         assert not wizard.find.isEnabled()
         wizard.close(); w.mode.setCurrentIndex(1); idle(); w.submit('connect_robot'); idle(); w.submit('home'); idle()
         arm=w.worker.robot.arm

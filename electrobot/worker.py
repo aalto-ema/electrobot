@@ -5,6 +5,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from PySide6.QtCore import QThread,Signal
 from .engine import Control,Cancelled,Experiment,SimRobot,SimPotentiostat
+from .robot_checks import TargetRejected
 from .drivers import DobotRobot,PalmSensPotentiostat
 
 def recovery(command,payload):
@@ -84,7 +85,17 @@ class DeviceWorker(QThread):
                 else:
                     self.setup(s,control)
                 control.check()
-                if command=='configure':
+                if command=='check_layout':
+                    from .robot_checks import segment_samples
+                    prior=s.home_target()
+                    for _,approach,departure in s.visits(prior,control.check):
+                        for _,target in approach+departure:
+                            control.check()
+                            for sample in segment_samples(prior,target,s.reachability_step):
+                                s.validate_pose(sample)
+                            prior=target
+                    message='Selected routes fit the nominal layout from Home. Controller and physical clearances unchecked.'
+                elif command=='configure':
                     if self.robot_connected: self.robot.pose()
                 elif command=='connect_robot':
                     self.robot.connect(); self.robot_connected=True
@@ -163,12 +174,16 @@ class DeviceWorker(QThread):
                     if command!='stop': self.robot.pose()
             except Cancelled:
                 ok=False; message='Stopped'
-                if self.robot_connected and command not in ('workspace_scan','plan_layout','layout_pose'):
+                if self.robot_connected and command not in ('workspace_scan','plan_layout','layout_pose','check_layout'):
                     try: self.robot.stop()
                     except Exception as exc: message+=f'; stop failed: {exc}'
             except Exception as exc:
                 ok=False; message=str(exc)
-                if command in ('home','move','jog','grip','open_fully','run','rehearse') and self.robot_connected:
+                retained=(command in ('move','jog','check_route') and self.mode=='hardware' and self.robot_connected
+                          and isinstance(exc,TargetRejected) and self.robot.stationary_rejection())
+                if retained:
+                    message+='\nNo motion issued. Homing retained. Adjust the target and check the route again.'
+                if command in ('home','move','jog','grip','open_fully','run','rehearse') and self.robot_connected and not retained:
                     try: self.robot.stop()
                     except Exception as cleanup: message+=f'; stop failed: {cleanup}'
             finally:

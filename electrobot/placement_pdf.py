@@ -8,9 +8,15 @@ from .rack_cad import rack_geometry
 
 def export_placement_pdf(s,path):
     s.validate(); path=Path(path)
-    positions,base,_,_=rack_geometry(s)
-    circles=[(s.cell_x,s.cell_y,s.beaker_diameter/2,'Cell / WE axis'),
-             (s.rinse_x,s.rinse_y,s.rinse_beaker_diameter/2,'Rinse axis')]
+    if s.platform:
+        from .platform_geometry import footprints,slot
+        from shapely.ops import unary_union
+        base=unary_union([shape for key,shape in footprints(s).items() if key not in ('cell','rinse')])
+        positions=s.rack_export_positions()
+    else:
+        positions,base,_,_=rack_geometry(s)
+    circles=[(s.cell_x,s.cell_y,s.platform.get('cell_diameter',s.beaker_diameter)/2,'Cell / WE axis'),
+             (s.rinse_x,s.rinse_y,s.platform.get('rinse_diameter',s.rinse_beaker_diameter)/2,'Rinse axis')]
     minx,miny,maxx,maxy=base.bounds
     for x,y,r,_ in circles:
         minx=min(minx,x-r); maxx=max(maxx,x+r); miny=min(miny,y-r); maxy=max(maxy,y+r)
@@ -44,9 +50,10 @@ def export_placement_pdf(s,path):
     def draw_map(transform,clip):
         painter.save(); painter.setClipRect(clip)
         a=transform(s.workspace_x_min,s.workspace_y_min); b=transform(s.workspace_x_max,s.workspace_y_max)
-        painter.setPen(QPen(QColor('#bcb4e4'),.25)); painter.drawRect(QRectF(a,b).normalized())
+        if s.workspace_enabled:
+            painter.setPen(QPen(QColor('#bcb4e4'),.25)); painter.drawRect(QRectF(a,b).normalized())
         center=transform(0,0); scale=abs(transform(1,0).x()-center.x())
-        for radius in (s.workspace_radius_min,s.workspace_radius_max):
+        for radius in ((s.workspace_radius_min,s.workspace_radius_max) if s.workspace_enabled else ()):
             painter.setPen(QPen(QColor('#cadbe2'),.25)); painter.drawEllipse(center,radius*scale,radius*scale)
         from PySide6.QtGui import QPolygonF
         for polygon in ([base] if base.geom_type=='Polygon' else base.geoms):
@@ -54,10 +61,13 @@ def export_placement_pdf(s,path):
             painter.setPen(QPen(QColor('#635bce'),.4)); painter.drawPolygon(outline)
         for i,(x,y,_) in enumerate(positions,1):
             pos=transform(x,y); painter.setPen(QPen(QColor('#635bce'),.25))
-            radius=s.lattice_dimensions()['seat'] if s.rack_design=='lattice' else (s.rod_diameter+s.rack_socket_clearance)/2
+            radius=9.6 if s.platform else s.lattice_dimensions()['seat'] if s.rack_design=='lattice' else (s.rod_diameter+s.rack_socket_clearance)/2
             painter.drawEllipse(pos,radius*scale,radius*scale)
             line(pos.x()-1,pos.y(),pos.x()+1,pos.y(),'#635bce'); line(pos.x(),pos.y()-1,pos.x(),pos.y()+1,'#635bce')
-            text(pos.x()+2,pos.y()+2,i,2)
+            text(pos.x()+2,pos.y()+2,s.address(i),2)
+            if s.platform:
+                end=transform(*slot(s.platform,i,True))
+                line(pos.x(),pos.y(),end.x(),end.y(),'#008476')
         for x,y,r,label in circles:
             pos=transform(x,y); painter.setPen(QPen(QColor('#0e9f92'),.35)); painter.drawEllipse(pos,r*scale,r*scale)
             line(pos.x()-3,pos.y(),pos.x()+3,pos.y(),'#0e9f92'); line(pos.x(),pos.y()-3,pos.x(),pos.y()+3,'#0e9f92')
@@ -72,13 +82,17 @@ def export_placement_pdf(s,path):
         transform=lambda x,y:QPointF(15+(x-minx)*factor,180-(y-miny)*factor)
         draw_map(transform,QRectF(12,25,195,160))
         text(210,32,'Coordinate convention',4)
-        printed_height=s.lattice_dimensions()['seat_height']+s.rack_seat_depth if s.rack_design=='lattice' else s.rack_base_thickness+s.rack_post_height
+        printed_height=s.platform['frame']+6 if s.platform else s.lattice_dimensions()['seat_height']+s.rack_seat_depth if s.rack_design=='lattice' else s.rack_base_thickness+s.rack_post_height
         notes=['+X right; +Y up in top view.', 'Z values refer to robot tool pose.', 'Orange cross = XY origin datum.', 'Not a measured robot base footprint.', 'Align origin and axis directions', 'using taught robot references.', 'Beaker circles use entered diameters.', 'Cell center assumes central WE port.', 'Robot reach / collisions are not', 'certified by this placement sheet.', '', f'Travel Z: {s.safe_z:g}',f'Tool R: {s.tool_r:g} deg',f'Rack grip Z: {s.rack_z:g}',f'Cell seat Z: {s.cell_z:g}',f'Rinse dip Z: {s.rinse_z:g}',f'Rack printed height: {printed_height:g}']
+        if s.platform:
+            notes[3]='Base outline uses entered dimensions.'
+            notes.extend([f"{k.title()} support: {printed_height-s.platform[k+'_height']:g} mm" for k in ('cell','rinse')])
+            notes.append('Teal lines show outward exits.')
         for n,t in enumerate(notes): text(210,40+n*7,t,3)
         text(12,191,'Check actual tool offset, gripper/cable clearance, rack seating and glassware before movement. Print tiles at 100%, not Fit.',3)
         # Complete coordinate table, including inactive sockets in final row.
         rows=[('Cell / WE axis',s.cell_x,s.cell_y,s.cell_z),('Rinse axis',s.rinse_x,s.rinse_y,s.rinse_z)]
-        rows += [(f'Rack slot {i}'+(' *' if s.first_electrode<=i<s.first_electrode+s.electrodes else ''),*p) for i,p in enumerate(positions,1)]
+        rows += [(f'Rack slot {s.address(i)}'+(' *' if s.first_electrode<=i<s.first_electrode+s.electrodes else ''),*p) for i,p in enumerate(positions,1)]
         for start in range(0,len(rows),24):
             new_page(); header('Station coordinate checklist','* marks slots selected for this batch. Teach gripping Z after the physical rack is assembled.')
             text(15,30,'Station',4); text(115,30,'X',4); text(165,30,'Y',4); text(215,30,'Tool Z',4)

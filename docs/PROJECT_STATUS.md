@@ -2,15 +2,21 @@
 
 Last reviewed: 2026-12-12. Update this document when capabilities or physical evidence change. Source code describes behavior; a passing mocked test is not a lab commissioning result.
 
+## 2026-12-12 modular platform setup
+
+The preferred new setup is four eight-seat modules with a common rack and cell seat height and aligned rinse rim. Five top-level Settings pages replace the previous seven. Existing profiles remain available. One to six modules can be placed independently, with full-module queue selection, placement PDF, rack quantities and spacer export. The 32-slot example is an uncommissioned starting geometry. Measured dimensions, reference teaching and controller checks are required. No claim is made that every position is reachable.
+
+Custom Home XYZ/R is available in Calibration. The installed DobotKit accepts an endpoint for its home routine. Firmware sweep, actual endpoint behaviour, side extraction, fixture clearance and electrical contact remain unverified on the physical robot. No automatic recovery movement was added.
+
 ## 2026-12-12 rectangular rack prototype
 
 The [eight-place rack](../cad/rectangular-rack/README.md) uses the fixed-contact holder, two bolted end frames, 40 mm pitch and outward rod slots. The user specified 11 cm overall and confirmed the terminal is included. The 20 mm exposed terminal is still an estimate. Measure flange-to-tip drop before selecting 80 mm frames (up to 76 mm drop) or 100 mm frames (up to 96 mm) for 10 mm of clearance. Both heights use the same deck.
 
-CAD checks cover the mounting hardware, holder seating and the nominal 15 mm lift followed by straight outward travel. The combined plates were sliced offline without supports. Check actual fit, anchoring, stiffness and gripper clearance with dummy electrodes. Short side extraction requires a new robot path. The existing vertical transfer still needs full clearance above the rack and neighboring electrodes.
+CAD checks cover the mounting hardware, holder seating and the nominal 15 mm lift followed by straight outward travel. The combined plates were sliced offline without supports. Check actual fit, anchoring, stiffness and gripper clearance with dummy electrodes. The platform path now includes the short outward slide, a separate clearance lift and reverse return. Verify all three physically before use.
 
 ## Settings layout
 
-All seven Settings pages use compact controls. Robot calibration, Workspace and Rack design keep diagrams visible above task-specific sections. In macOS offscreen Qt checks at 1440 × 960 and 1120 × 760, the default sections fit without scrolling, including the saved 32-electrode radial layout. Larger fonts and custom divider positions can still require scrolling.
+The original seven groups now sit within five task pages. Robot calibration, Workspace and Rack design keep diagrams visible above task-specific sections. In macOS offscreen Qt checks at 1440 × 960 and 1120 × 760, the default sections fit without scrolling, including the saved 32-electrode radial layout. Larger fonts and custom divider positions can still require scrolling.
 
 ## 2026-12-12 screening update
 

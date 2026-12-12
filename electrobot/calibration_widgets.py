@@ -7,6 +7,9 @@ from PySide6.QtWidgets import QWidget
 def rack_layout(s):
     """Full rows through last selected slot in actual robot slot order."""
     last=min(100,s.first_electrode+s.electrodes-1)
+    if s.platform:
+        n=len(s.platform['modules'])*8
+        return 4,n//4,[(i,(i-1)%4,(i-1)//4,s.first_electrode<=i<=last) for i in range(1,n+1)]
     columns=max(1,s.rack_columns); rows=(last+columns-1)//columns
     return columns,rows,[(i,(i-1)%columns,(i-1)//columns,s.first_electrode<=i<=last)
                          for i in range(1,min(100,columns*rows)+1)]
@@ -93,6 +96,14 @@ class CalibrationDiagram(QWidget):
         line(base.x(),xy(0,ylo).y(),base.x(),xy(0,yhi).y(),'#c6d8e0')
         dot(base.x(),base.y(),'#8198a5',3); text(base.x()+5,base.y()-6,'0,0')
         text(433,310,'+X →'); text(20,60,'+Y ↑')
+        if s.platform:
+            from .platform_geometry import footprints,slot
+            from PySide6.QtGui import QPolygonF
+            p.setPen(QPen(QColor('#99adb6'),1))
+            for shape in footprints(s).values():
+                p.drawPolygon(QPolygonF([xy(a,b) for a,b in shape.exterior.coords]))
+            for i,x,y,_,_ in points:
+                p.drawLine(xy(x,y),xy(*slot(s.platform,i,True)))
         for index,x,y,z,selected in points:
             pos=xy(x,y); dot(pos.x(),pos.y(),map_color(x,y,'#635bce') if selected else '#aebdca',2.5,selected)
         for x,y,color,label in ((s.cell_x,s.cell_y,'#0e9f92','Cell'),(s.rinse_x,s.rinse_y,'#3285c8','Rinse')):
@@ -104,13 +115,13 @@ class CalibrationDiagram(QWidget):
             text(20,356,'Reach is checked by the controller when enabled')
             text(20,378,'Saved map: advisory only' if s.workspace_map else 'No configured XYZ or radial restriction')
             columns,rows,_=rack_layout(s)
-            text(510+gap,334,f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
+            text(510+gap,334,f'{len(s.platform["modules"])} modules · 8 seats each · outward exits' if s.platform else f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
         elif self.workspace:
             text(20,334,f'X [{s.workspace_x_min:g}, {s.workspace_x_max:g}]   Y [{s.workspace_y_min:g}, {s.workspace_y_max:g}] mm')
             text(20,356,f'Radius [{s.workspace_radius_min:g}, {s.workspace_radius_max:g}] mm from base')
             text(20,378,'Map: green support / red rejection / grey unknown' if s.workspace_map else 'Allowed XY = rectangle ∩ radial band')
             columns,rows,_=rack_layout(s)
-            text(510+gap,334,f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
+            text(510+gap,334,f'{len(s.platform["modules"])} modules · 8 seats each · outward exits' if s.platform else f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
         else:
             columns,rows,_=rack_layout(s)
             text(20,334,f'{columns} columns × {rows} rows; pitch {s.rack_pitch:g} mm; order +X then +Y')
@@ -168,7 +179,7 @@ class RobotTracker(QWidget):
             text(10,h-31,f"X {self.pose['x']:.1f}  Y {self.pose['y']:.1f} mm")
             text(10,h-12,f"Z {self.pose['z']:.1f} mm  R {self.pose['r']:.1f}°")
         else: text(10,h-15,'Position unavailable · connect robot')
-        stations=[(x,y,z,'#635bce','') for _,x,y,z,selected in rack_points(s) if selected]
+        stations=[(x,y,z,'#635bce','') for _,x,y,z,selected in rack_points(s) if selected or s.platform]
         stations.extend(((s.cell_x,s.cell_y,s.cell_z,'#0e9f92','C'),(s.rinse_x,s.rinse_y,s.rinse_z,'#3285c8','R')))
         poses=self.trail+([self.pose] if self.pose else [])
         panel_height=max(28,(h-142)/2)

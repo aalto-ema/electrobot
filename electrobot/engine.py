@@ -8,6 +8,8 @@ from pathlib import Path
 from dataclasses import asdict
 from datetime import datetime
 
+from .robot_checks import TargetRejected
+
 class Cancelled(Exception): pass
 
 class Control:
@@ -57,7 +59,7 @@ class SimRobot:
     def connect(self): self.pose_callback(self.current_pose)
     def disconnect(self): pass
     def pose(self): self.diagnostic(actual=dict(self.current_pose)); self.pose_callback(self.current_pose); return dict(self.current_pose)
-    def home(self): self.move((200,0,80,0)); self.homed=True
+    def home(self): self.move(self.s.home_target()); self.homed=True
     def stop(self): pass
 
 class SimPotentiostat:
@@ -131,19 +133,28 @@ class Experiment:
         def emit(state,detail):
             entry={'time':datetime.now().isoformat(),'electrode':electrode,'state':state,'detail':detail}
             entry['location']=location
+            if s.platform and electrode: entry['address']=s.address(electrode)
             log.append(entry); self.event(entry)
             with (folder/'events.jsonl').open('a') as journal:
                 journal.write(json.dumps(entry)+'\n')
-        def travel(x,y,z):
-            # Raise at the current station before crossing to another station.
-            current=robot.pose()
-            steps=s.travel_steps(tuple(current[k] for k in ('x','y','z','r')),(x,y,z))
-            robot.move(steps[0][1])
-            if s.continuous_motion:
-                robot.transfer([pose for _,pose in steps[1:-1]])
+        visits=None
+        def travel(x,y,z,returning=None):
+            if visits is not None:
+                _,steps,_=next(visits)
+                if steps[-1][1][:3]!=(x,y,z):
+                    raise RuntimeError('Platform route no longer matches station.')
             else:
-                for _,pose in steps[1:-1]: robot.move(pose)
-            robot.move(steps[-1][1])
+                current=robot.pose()
+                steps=s.travel_steps(tuple(current[k] for k in ('x','y','z','r')),(x,y,z),returning)
+            horizontal=[]
+            for stage,pose in steps:
+                if s.continuous_motion and stage.startswith('transfer '):
+                    horizontal.append(pose)
+                    continue
+                if horizontal:
+                    robot.transfer(horizontal)
+                    horizontal=[]
+                robot.move(pose)
         def checkpoint(place):
             nonlocal location
             location=place
@@ -162,23 +173,34 @@ class Experiment:
             emit('vision',f'{stage} · image difference {difference:.2f} / limit {s.image_limit:g}')
             if difference>s.image_limit: raise RuntimeError('Pickup image mismatch. Inspect the gripper.')
 
+        handling=False
+        retain_home=False
         def lift(x,y): robot.move((x,y,s.safe_z))
         try:
             if isinstance(getattr(robot,'diagnostics',None),dict): robot.batch_active=True
             if pot is not None: pot.cell_off()
+            if s.platform:
+                start=robot.pose() if synthetic else initial
+                origin=tuple(start[k] for k in 'xyzr')
+                compiled=list(s.visits(origin,self.control.check))
+                route=s.planned_route(origin,compiled)
+                for _,pose in route: s.validate_pose(pose)
+                visits=iter(compiled)
             if s.mode=='hardware' and hasattr(robot,'preflight_route'):
                 if hasattr(robot,'prepare_transfers'):
                     robot.prepare_transfers(tuple(initial[k] for k in ('x','y','z','r')))
                     (folder/'settings.json').write_text(json.dumps(asdict(s),indent=2))
                 emit('preflight','Checking planned lift, transfer and station poses without moving')
-                robot.preflight_route(s.planned_route(tuple(initial[k] for k in ('x','y','z','r'))))
+                robot.preflight_route(route if s.platform else s.planned_route(tuple(initial[k] for k in 'xyzr')))
             if self.rehearsal: emit('rehearsal','Robot-only rehearsal: gripper actuates; no measurement or electrochemistry data')
+            handling=True
             robot.grip(False)
             for electrode in range(s.first_electrode,s.first_electrode+s.electrodes):
                 self.control.check()
                 x,y,_=s.rack_pose(electrode)
                 emit('pickup',f'Picking up electrode {electrode} from its rack slot')
-                travel(x,y,s.rack_z); checkpoint('unknown'); robot.grip(True); checkpoint('gripper'); lift(x,y)
+                travel(x,y,s.rack_z); checkpoint('unknown'); robot.grip(True); checkpoint('gripper')
+                for _,pose in s.pickup_steps(electrode): robot.move(pose)
                 inspect('pickup')
                 emit('insert','Seating carrier in the cell fixture')
                 travel(s.cell_x,s.cell_y,s.cell_z); checkpoint('unknown'); robot.grip(False); checkpoint('cell'); lift(s.cell_x,s.cell_y)
@@ -222,17 +244,19 @@ class Experiment:
                     travel(s.rinse_x,s.rinse_y,s.rinse_z)
                     self.control.wait(s.rinse_dwell/speed); lift(s.rinse_x,s.rinse_y)
                 emit('return','Returning electrode to its original slot')
-                travel(x,y,s.rack_z); checkpoint('unknown'); robot.grip(False); checkpoint('rack'); lift(x,y)
+                travel(x,y,s.rack_z,electrode); checkpoint('unknown'); robot.grip(False); checkpoint('rack'); lift(x,y)
                 if not synthetic: marker.unlink()
                 emit('done',f'Electrode {electrode} completed')
         except Cancelled:
             status='stopped'; emit('stopped','Stopped; no automatic recovery movement')
         except Exception as exc:
+            if isinstance(exc,TargetRejected) and not handling and not synthetic:
+                retain_home=robot.stationary_rejection()
             status='failed'; emit('failed',str(exc))
         finally:
             if hasattr(robot,'batch_active'): robot.batch_active=False
             cleanup_errors=[]
-            if status!='completed':
+            if status!='completed' and not retain_home:
                 try: robot.stop()
                 except Exception as exc: cleanup_errors.append(f'Robot stop failed: {exc}')
             try:

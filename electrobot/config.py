@@ -10,6 +10,11 @@ def within_workspace(value,lower,upper):
 
 @dataclass
 class Settings:
+    home_x: float = 200.0
+    home_y: float = 0.0
+    home_z: float = 0.0
+    home_r: float = 0.0
+    platform: dict = field(default_factory=dict)
     workspace_map: dict = field(default_factory=dict)
     workspace_enabled: bool = False
     transfer_plan: dict = field(default_factory=dict)
@@ -144,7 +149,19 @@ class Settings:
     robot_port: str = 'auto'
     reference_label: str = 'Ag/AgCl (confirm electrolyte)'
 
+    def home_target(self):
+        target=(self.home_x,self.home_y,self.home_z,self.home_r)
+        if any(type(x) not in (int,float) or not math.isfinite(x) or abs(x)>400 for x in target) or abs(self.home_r)>90:
+            raise ValueError('Check Home XYZ and rotation')
+        return target
+
     def validate(self):
+        self.home_target()
+        if not isinstance(self.platform,dict):
+            raise ValueError('Invalid platform profile')
+        if self.platform:
+            from .platform_geometry import validate
+            validate(self)
         if not isinstance(self.sequence,list) or len(self.sequence)>100 or any(
                 not isinstance(row,dict) or row.get('method') not in ('CV','OCP','LSV','CA') for row in self.sequence):
             raise ValueError('Invalid protocol sequence')
@@ -285,7 +302,13 @@ class Settings:
         if d['peg_offset']-self.rack_foot_column_diameter/2<=d['bore']+1: raise ValueError('Foot columns need clearance around the rod passage')
         return self
 
+    def address(self,index):
+        return f'{chr(65+(index-1)//8)}{1+(index-1)%8}' if self.platform else str(index)
+
     def rack_pose(self,index):
+        if self.platform:
+            from .platform_geometry import slot
+            return (*slot(self.platform,index),self.rack_z)
         if self.rack_layout=='radial':
             radius=self.rack_radius+((index-1)//self.rack_columns)*self.rack_pitch
             angle=math.radians(self.rack_start_angle+((index-1)%self.rack_columns)*self.rack_angle_step)
@@ -293,31 +316,62 @@ class Settings:
         return (self.rack_x+((index-1)%self.rack_columns)*self.rack_pitch,
                 self.rack_y+((index-1)//self.rack_columns)*self.rack_pitch,self.rack_z)
 
-    def planned_route(self,initial):
-        """Handling waypoints, including lifts and transfers, without movement."""
-        current=tuple(initial); route=[('Current pose',current)]
+    def visits(self,initial,check=lambda:None):
+        """Compile explicit approaches and departures, separated by a handling barrier."""
+        current=tuple(initial)
         for index in range(self.first_electrode,self.first_electrode+self.electrodes):
             rack=(*self.rack_pose(index),self.tool_r)
             cell=(self.cell_x,self.cell_y,self.cell_z,self.tool_r)
             rinse=(self.rinse_x,self.rinse_y,self.rinse_z,self.tool_r)
-            stages=[(f'WE {index} pickup',rack),(f'WE {index} cell seat',cell),(f'WE {index} retrieve',cell)]
-            stages += [(f'WE {index} rinse {dip+1}',rinse) for dip in range(self.rinse_dips)]
-            stages.append((f'WE {index} return',rack))
-            for label,target in stages:
-                route.extend((label+' '+stage,pose) for stage,pose in self.travel_steps(current,target))
-                route.append((label+' exit',(target[0],target[1],self.safe_z,self.tool_r)))
-                current=route[-1][1]
+            stages=[('pickup',rack),('cell seat',cell),('retrieve',cell)]
+            stages += [(f'rinse {dip+1}',rinse) for dip in range(self.rinse_dips)]
+            stages.append(('return',rack))
+            for stage,target in stages:
+                check()
+                approach=self.travel_steps(current,target,index if stage=='return' else None)
+                departure=(self.pickup_steps(index) if stage=='pickup' else
+                           [('exit',(target[0],target[1],self.safe_z,self.tool_r))])
+                yield f'WE {self.address(index)} {stage}',approach,departure
+                current=departure[-1][1]
+
+    def planned_route(self,initial,visits=None):
+        route=[('Current pose',tuple(initial))]
+        for label,approach,departure in (self.visits(initial) if visits is None else visits):
+            route.extend((label+' '+stage,pose) for stage,pose in approach+departure)
         return route
 
-    def travel_steps(self,current,target):
+    def pickup_steps(self,index):
+        x,y,z=self.rack_pose(index)
+        if not self.platform:
+            return [('exit',(x,y,self.safe_z,self.tool_r))]
+        from .platform_geometry import slot
+        ex,ey=slot(self.platform,index,True)
+        high=z+self.platform['lift']
+        return [('unseat',(x,y,high,self.tool_r)),('slide out',(ex,ey,high,self.tool_r)),
+                ('exit',(ex,ey,self.safe_z,self.tool_r))]
+
+    def travel_steps(self,current,target,returning=None):
         """Exactly the same lift/transfer/lower sequence for checks and execution."""
         from .layout_planner import transfer_waypoints
-        points=transfer_waypoints(self,current,target)
+        final=[('lower',(*target[:3],self.tool_r))]
+        if self.platform:
+            from .platform_geometry import transfer
+            if self.transfer_plan:
+                raise ValueError('Remove incompatible saved plan before platform transfers.')
+            if returning:
+                unseat,out,exit_step=self.pickup_steps(returning)
+                target=exit_step[1]
+                final=[('lower outside',out[1]),('slide in',unseat[1]),*final]
+            points=transfer(self,current,target)
+        else:
+            points=transfer_waypoints(self,current,target)
         return [('lift',(current[0],current[1],self.safe_z,self.tool_r)),
                 *[(f'transfer {i+1}',p) for i,p in enumerate(points)],
-                ('lower',(*target[:3],self.tool_r))]
+                *final]
 
     def rack_export_positions(self):
+        if self.platform:
+            return [self.rack_pose(i+1) for i in range(len(self.platform['modules'])*8)]
         # Complete rows through the last selected slot; inactive slots remain
         # available for future batches and match the diagrams.
         last=self.first_electrode+self.electrodes-1
@@ -348,6 +402,12 @@ class Settings:
             elif self.first_electrode+self.electrodes-1>self.transfer_plan.get('slot_count',0):
                 issues.append((('electrodes','first_electrode'), 'Selected electrodes extend beyond the planned rack. Find a working layout again.'))
         def add(keys,message): issues.append((keys,message))
+        if self.platform:
+            from .platform_geometry import validate
+            try: validate(self)
+            except ValueError as exc:
+                add(('platform',),str(exc))
+                return issues
         if self.workspace_enabled:
             for axis in 'xyz':
                 a,b=f'workspace_{axis}_min',f'workspace_{axis}_max'
@@ -356,10 +416,10 @@ class Settings:
                 add(('workspace_radius_min','workspace_radius_max'),'Minimum radius must be below maximum radius.')
         for key,label in (('rack_z','Rack gripping'),('cell_z','Cell seating'),('rinse_z','Rinse dipping')):
             if self.safe_z<=getattr(self,key): add(('safe_z',key),f'Travel Z must be above {label.lower()} Z.')
-        if self.rack_pitch<=self.shoulder_diameter+4:
+        if not self.platform and self.rack_pitch<=self.shoulder_diameter+4:
             add(('rack_pitch','shoulder_diameter'),'Slot pitch must exceed shoulder diameter + 4 mm.')
         positions=self.rack_export_positions()
-        separation=self.lattice_dimensions()['separation'] if self.rack_design=='lattice' else max(self.shoulder_diameter+4,self.rod_diameter+self.rack_socket_clearance+2*self.rack_socket_wall+1)
+        separation=34 if self.platform else self.lattice_dimensions()['separation'] if self.rack_design=='lattice' else max(self.shoulder_diameter+4,self.rod_diameter+self.rack_socket_clearance+2*self.rack_socket_wall+1)
         for i,a in enumerate(positions):
             if any(math.dist(a[:2],b[:2])<separation for b in positions[i+1:]):
                 add(('rack_layout','rack_columns','rack_pitch','rack_radius','rack_angle_step','rack_socket_wall','shoulder_diameter','holder_diameter','holder_flange_diameter','rack_gripper_gap'),f'Rack slots need at least {separation:g} mm separation for carriers and the selected rack design.')
@@ -383,7 +443,7 @@ class Settings:
     def screening_preset(self):
         """Provisional 32-slot layout; preserve devices, protocol and manufacturing settings."""
         from dataclasses import replace
-        return replace(self,transfer_plan={},run_name='32-electrode screening',first_electrode=1,electrodes=32,
+        return replace(self,platform={},transfer_plan={},run_name='32-electrode screening',first_electrode=1,electrodes=32,
             rack_layout='radial',rack_columns=16,rack_radius=210.0,rack_start_angle=-75.0,
             rack_angle_step=10.0,rack_pitch=40.0,rack_z=0.0,safe_z=40.0,
             cell_x=140.0,cell_y=-70.0,cell_z=0.0,

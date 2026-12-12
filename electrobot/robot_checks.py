@@ -2,6 +2,10 @@
 import math
 
 
+class TargetRejected(RuntimeError,ValueError):
+    """No movement issued for this target. Distinct from a controller alarm."""
+
+
 def segment_samples(start,target,step):
     n=max(1,math.ceil(math.dist(start[:3],target[:3])/step),math.ceil(abs(target[3]-start[3])/5))
     times={i/n for i in range(n+1)}

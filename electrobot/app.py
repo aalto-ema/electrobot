@@ -24,13 +24,15 @@ class Window(QMainWindow):
         super().__init__(); self.setWindowTitle('Electrobot · Electrochemistry Workbench')
         self.resize(1440,960); self.setMinimumSize(1120,760)
         self.workspace_explorer=None; self.layout_wizard=None; self.active_command=None
-        self.s=Settings(); self.fields={}; self.busy=False; self.running_batch=False
+        from .platform_geometry import preset
+        self.first_reference=None
+        self.s=preset(Settings()); self.fields={}; self.busy=False; self.running_batch=False
         self.paused=False; self.camera=None; self.last_frame=None; self.output=None
         self._close_pending=False; self._shutdown_sent=False; self.current_pose=None; self.robot_diagnostics={}
         self.device_state={'robot':False,'potentiostat':False,'homed':False,'holding':False}
         if (ROOT/'settings.json').exists():
             try: self.s=Settings(**json.loads((ROOT/'settings.json').read_text())).validate()
-            except Exception as exc: self.load_error=str(exc)
+            except Exception as exc: self.s=preset(Settings()); self.load_error=str(exc)
         # Device mode is deliberately selected each session; loading a profile never connects hardware.
         self.s.mode='simulation'
         base=QWidget(); self.setCentralWidget(base); shell=QHBoxLayout(base)
@@ -52,7 +54,7 @@ class Window(QMainWindow):
         self.history=History(ROOT/'runs')
         self.pages.addWidget(self.history)
         self.nav.addItem('Research')
-        for key in ('rack_x','rack_y','rack_z','rack_pitch','rack_columns','rack_radius','rack_start_angle','rack_angle_step','cell_x','cell_y','cell_z',
+        for key in ('home_x','home_y','home_z','home_r','rack_x','rack_y','rack_z','rack_pitch','rack_columns','rack_radius','rack_start_angle','rack_angle_step','cell_x','cell_y','cell_z',
                     'rinse_x','rinse_y','rinse_z','safe_z','tool_r',
                     'workspace_x_min','workspace_x_max','workspace_y_min','workspace_y_max',
                     'workspace_z_min','workspace_z_max','workspace_radius_min','workspace_radius_max'):
@@ -154,7 +156,7 @@ class Window(QMainWindow):
                 elif isinstance(f,(QSpinBox,QDoubleSpinBox)): f.setValue(getattr(s,key))
                 else: f.setText(getattr(s,key))
             finally: f.blockSignals(False)
-        s.mode=self.mode.currentData(); self.s=s; self.update_sketch(); self.prepare_queue(); self.update_calibration_feedback()
+        s.mode=self.mode.currentData(); self.s=s; self.first_reference=None; self.platform_editor.reload(); self.update_sketch(); self.prepare_queue(); self.update_calibration_feedback()
     def update_calibration_feedback(self,*args,invalidate=True):
         if not hasattr(self,'workspace_diagram'): return
         s=self.read_settings(validate=False)
@@ -168,6 +170,14 @@ class Window(QMainWindow):
         if hasattr(self,'plan_feedback'):
             self.plan_feedback.setText(('Saved controller-sampled transfer network; rehearsal and experiments use its waypoints.' if s.transfer_plan else 'No transfer plan saved; transfers use straight lines.'))
         self.validation_issues=s.calibration_issues()
+        if hasattr(self,'platform_editor'):
+            self.platform_editor.refresh(s,self.validation_issues)
+            self.module_teach.setVisible(bool(s.platform))
+            self.platform_editor.plan.update()
+            self.legacy_rack.setVisible(not s.platform)
+            self.advanced.setTabVisible(2,not s.platform)
+            self.advanced.setTabVisible(1,not s.platform)
+            self.home_note.setText('Home target  '+', '.join(f'{a.upper()} {getattr(s,"home_"+a):g}' for a in 'xyzr')+'   ·   Calibration → Home. Inspect the full homing path before use.')
         try: s.validate()
         except ValueError as exc:
             if not self.validation_issues: self.validation_issues=[((),str(exc))]
@@ -194,8 +204,8 @@ class Window(QMainWindow):
     def apply_compact_rehearsal(self,pose):
         if pose is None: return
         from dataclasses import replace
-        s=replace(self.read_settings(validate=False),transfer_plan={},run_name='Compact empty-gripper rehearsal',
-            first_electrode=1,electrodes=1,rack_layout='rectangular',rack_x=pose['x'],rack_y=pose['y'],rack_z=pose['z'],
+        s=replace(self.read_settings(validate=False),platform={},transfer_plan={},run_name='Compact empty-gripper rehearsal',
+            first_electrode=1,electrodes=1,rack_columns=1 if self.s.platform else self.s.rack_columns,rack_layout='rectangular',rack_x=pose['x'],rack_y=pose['y'],rack_z=pose['z'],
             cell_x=pose['x']+10,cell_y=pose['y'],cell_z=pose['z'],
             rinse_x=pose['x']+10,rinse_y=pose['y']+10,rinse_z=pose['z'],
             safe_z=pose['z']+5,tool_r=pose['r'],robot_velocity=10,robot_acceleration=10,
@@ -235,7 +245,7 @@ class Window(QMainWindow):
 
     def save(self):
         try:
-            self.s=self.read_settings(); self.save_atomic(ROOT/'settings.json')
+            self.s=self.read_settings(); self.platform_editor.p=self.s.platform; self.save_atomic(ROOT/'settings.json')
             self.statusBar().showMessage('Configuration saved'); self.update_sketch()
         except Exception as exc: QMessageBox.warning(self,'Check settings',str(exc))
     def load(self):
@@ -317,7 +327,8 @@ class Window(QMainWindow):
         controls=QWidget(); l=QVBoxLayout(controls); l.setContentsMargins(0,0,0,0); l.setSpacing(10)
         split.addWidget(controls); self.manual_tracker=RobotTracker(); split.addWidget(self.manual_tracker)
         split.setSizes([680,420]); outer.addWidget(split,1)
-        l.addWidget(self.note('Manual commands use the selected device mode. Home after connection before hardware movement. Stop halts the queue and requires homing again.'))
+        self.home_note=self.note('')
+        l.addWidget(self.home_note)
         actions=QHBoxLayout(); self.manual_buttons=[]; self.motion_buttons=[]
         for text,command in (('Read pose','pose'),('Home robot','home')):
             b=button(text,lambda checked=False,c=command:self.submit(c)); actions.addWidget(b); self.manual_buttons.append(b)
@@ -397,6 +408,7 @@ class Window(QMainWindow):
         self.calibration_scroll=tabs.widget(0)
         rack_positions=self.settings_group('Rack geometry (mm)',[
             ('rack_columns','Columns',1,20),('rack_pitch','Slot pitch'),('rack_z','Gripping Z',-100,300)])
+        self.legacy_rack=rack_positions
         form=rack_positions.layout()
         self.combo_field(form,'rack_layout','Arrangement',[('Rectangular grid','rectangular'),('Radial arcs','radial')])
         self.field(form,'rack_x','First slot X',-400,400)
@@ -416,6 +428,16 @@ class Window(QMainWindow):
         side_layout.addWidget(self.note('Cell Z sets seating depth. Rinse Z sets dip depth. Arc pitch is radial and angles increase from +X to +Y.'))
         layout.columns(robot,rack_positions,side)
 
+        self.module_teach=QGroupBox('Teach modular racks')
+        teaching=QFormLayout(self.module_teach)
+        form.takeRow(self.fields['rack_z']).labelItem.widget().deleteLater()
+        rotation.layout().addRow('Rack grip Z (mm)',self.fields['rack_z'])
+        teaching.addRow(self.note('With a homed arm, position the tool at A1, then A4. Capture each pose in order. This aligns every module and both stations.'))
+        teaching.addRow(button('1   Capture A1',lambda:self.capture_reference(1)))
+        teaching.addRow(button('2   Align from A4',lambda:self.capture_reference(4)))
+        teaching.addRow(self.note('Verify cell, rinse and Travel Z separately. Use Manual robot to teach the stations.'))
+        # Share the grip field between layouts without duplicating its value.
+        robot.itemAt(0).layout().insertWidget(0,self.module_teach,1,Qt.AlignmentFlag.AlignTop)
         motion=layout.section(tabs,'Motion')
         layout.columns(motion,self.settings_group('Transfers',[
             ('route_simplification','Route simplification'),('continuous_motion','Continuous motion (queued)'),
@@ -438,6 +460,8 @@ class Window(QMainWindow):
         plans.addWidget(self.note('Compact uses the live pose as slot 1 with 10 mm offsets and a 5 mm lift for an empty gripper. Screening uses two arcs of 16 at radii 210 and 250 mm and disables application bounds. Both presets clear readiness without moving the robot.'))
 
         ready=layout.section(tabs,'Readiness')
+        self.review_route=button('Check planned route · no motion',lambda:self.submit('check_route'))
+        ready.addLayout(layout.line(self.review_route,button('Review readiness',self.show_readiness)))
         ready.addWidget(self.settings_group('Hardware batch readiness',[
             ('calibrated','Station poses and paths calibrated'),('fixture_verified','Gripper, seating and dry contact verified')]))
         ready.addWidget(self.note('Verify physical clearance, pickup and electrical contact before marking ready. Reported position alone cannot confirm them.'))
@@ -452,6 +476,12 @@ class Window(QMainWindow):
             'position_tolerance':'Maximum XYZ distance error accepted after queue completion.',
             'rotation_tolerance':'Maximum R angle error accepted after queue completion.',
         }.items(): self.fields[key].setToolTip(tip)
+        home=layout.section(tabs,'Home')
+        home.addWidget(self.settings_group('Home destination',[
+            ('home_x','X (mm)',-400,400),('home_y','Y (mm)',-400,400),
+            ('home_z','Z (mm)',-400,400),('home_r','R (°)',-90,90)]))
+        home.addWidget(self.note('Only Home robot starts the controller homing routine. The target is its final pose. The firmware controls the path. Clear fixtures and secure any electrode first. A stop or alarm clear still requires homing.'))
+        home.addLayout(layout.line(button('Use current homed pose',self.copy_home),button('Restore 200, 0, 0, 0',lambda:self.set_home((200,0,0,0)))))
         tabs,self.workspace_feedback,self.workspace_diagram,_=self.calibration_tab('Workspace')
         self.workspace_sections=tabs
         bounds=layout.section(tabs,'Bounds && checks')
@@ -541,7 +571,22 @@ class Window(QMainWindow):
         layout.columns(qc,pickup,ocp)
         qc.addLayout(layout.line(button('Review unresolved electrode location',self.recover_location)))
         qc.addWidget(self.note('Failed checks stop the run without recovery movement.'))
+        from .platform_ui import PlatformEditor
+        self.platform_editor=PlatformEditor(self)
+        pages=[self.settings_tabs.widget(i) for i in range(7)]
+        self.settings_tabs.clear()
+        self.advanced=QTabWidget()
+        self.measurement=QTabWidget()
+        for i,title in ((3,'Workspace'),(4,'Cell && carrier'),(5,'Rack design')):
+            self.advanced.addTab(pages[i],title)
+        self.measurement.addTab(pages[1],'Defaults')
+        self.measurement.addTab(pages[6],'Quality checks')
+        for page,title in ((self.platform_editor,'Platform'),(pages[2],'Calibration'),(pages[0],'Devices'),
+                           (self.measurement,'Measurement'),(self.advanced,'Advanced')):
+            self.settings_tabs.addTab(page,title)
+        self.settings_tabs.setCurrentIndex(0)
         for field in w.findChildren(QWidget):
+            if self.platform_editor.isAncestorOf(field): continue
             if isinstance(field,(QSpinBox,QDoubleSpinBox)):
                 field.setFixedWidth(max(110,field.minimumSizeHint().width()))
             elif isinstance(field,QLineEdit) and not isinstance(field.parentWidget(),(QSpinBox,QDoubleSpinBox)):
@@ -554,6 +599,37 @@ class Window(QMainWindow):
                 field.layout().setContentsMargins(14,20,14,10)
                 field.layout().setVerticalSpacing(4)
                 field.layout().setHorizontalSpacing(10)
+
+    def set_home(self,pose):
+        for axis,value in zip('xyzr',pose):
+            self.fields['home_'+axis].setValue(value)
+
+    def teaching_pose(self):
+        if self.busy or not self.current_pose or not self.device_state.get('homed') or self.device_state.get('holding'):
+            raise ValueError('Use a connected, homed robot with an empty gripper and read its pose first.')
+        return tuple(self.current_pose[k] for k in 'xyzr')
+
+    def copy_home(self):
+        try: self.set_home(self.teaching_pose())
+        except ValueError as exc: QMessageBox.warning(self,'Home',str(exc))
+
+    def capture_reference(self,index):
+        from .platform_geometry import teach
+        try:
+            pose=self.teaching_pose()
+            if index==1:
+                self.first_reference=(self.mode.currentData(),pose)
+                self.statusBar().showMessage('A1 captured. Position the tool at A4 to finish alignment.')
+                return
+            if not self.first_reference or self.first_reference[0]!=self.mode.currentData():
+                raise ValueError('Capture A1 first.')
+            aligned=teach(self.read_settings(False),self.first_reference[1],pose)
+            if not all(abs(v)<=400 for v in (aligned.cell_x,aligned.cell_y,aligned.rinse_x,aligned.rinse_y)):
+                raise ValueError('Alignment puts a station beyond the ±400 mm position editor.')
+            self.apply_settings(aligned)
+            self.statusBar().showMessage('Aligned to A1 and A4. Verify all stations and clearances.')
+        except ValueError as exc:
+            QMessageBox.warning(self,'Rack alignment',str(exc))
 
     def choose_reference(self):
         path,_=QFileDialog.getOpenFileName(self,'Successful pickup image','','Images (*.png *.jpg)')
@@ -587,12 +663,20 @@ class Window(QMainWindow):
 
     def submit(self,command,payload=None):
         if self.busy or self._close_pending: return
+        if command=='home' and self.device_state.get('holding'):
+            QMessageBox.warning(self,'Home','Secure and release the held electrode before homing.')
+            return
         try: s=self.read_settings(validate=not recovery(command,payload) and command not in ('rehearsal_pose','workspace_scan','plan_layout','layout_pose'))
         except Exception as exc: QMessageBox.warning(self,'Check settings',str(exc)); return
         self.active_command=command; self.busy=True; self.refresh_controls(); self.statusBar().showMessage(command.replace('_',' ').capitalize()+'…')
         self.worker.submit(command,s,payload)
     def open_layout_wizard(self):
         if self.busy: return
+        if self.s.platform:
+            self.nav.setCurrentRow(2)
+            self.settings_tabs.setCurrentIndex(0)
+            self.statusBar().showMessage('Use the platform editor for modular racks. Automatic radial search is available in legacy layout.')
+            return
         from .layout_wizard import LayoutWizard
         s=self.read_settings(validate=False)
         if self.layout_wizard is None:
@@ -712,7 +796,7 @@ class Window(QMainWindow):
             self.apply_settings(replace(proposed,calibrated=False,fixture_verified=False))
     def update_map_feedback(self,s):
         if not hasattr(self,'map_feedback'): return
-        self.fit_rack_button.setEnabled(not self.busy and bool(s.workspace_map))
+        self.fit_rack_button.setEnabled(not self.busy and not s.platform and bool(s.workspace_map))
         self.clear_map_button.setEnabled(not self.busy and bool(s.workspace_map))
         if not s.workspace_map:
             self.map_feedback.setText('No controller map applied. Open Workspace explorer to scan or load one.'); return
@@ -756,6 +840,7 @@ class Window(QMainWindow):
     def on_devices(self,state):
         self.device_state=state
         if state.get('cleanup_error'): self.mode_note.setText(state['cleanup_error'])
+        if not state.get('homed'): self.first_reference=None
         if not state['robot']:
             self.current_pose=None
             for diagram in (self.calibration_diagram,self.workspace_diagram,self.experiment_tracker,self.manual_tracker): diagram.set_pose(None)
@@ -774,7 +859,7 @@ class Window(QMainWindow):
             self.robot_diagnostics['preflight']='Not checked for current settings'
         fault=data.get('fault','')
         if fault and fault.split('\n')[0]!=previous: self.log.appendPlainText('Robot: '+fault)
-        if fault and not self.running_batch: self.state.setText('Robot fault')
+        if fault and not self.running_batch: self.state.setText('Target rejected' if data.get('stationary_rejection') else 'Robot fault')
         elif previous and not self.running_batch: self.state.setText('Ready')
         self.update_diagnostic_labels()
         if fault:
@@ -786,7 +871,8 @@ class Window(QMainWindow):
         d=self.robot_diagnostics
         def xyz(p): return ', '.join(f'{p[k]:.2f}' for k in ('x','y','z')) if p else '—'
         fault=bool(d.get('fault'))
-        text=('ROBOT FAULT · open details\n' if fault else '')+'Target XYZ: '+xyz(d.get('target'))+'\nReported XYZ: '+xyz(d.get('actual'))
+        heading='TARGET REJECTED · adjust and recheck' if d.get('stationary_rejection') and not d.get('alarms') else 'ROBOT FAULT · open details'
+        text=(heading+'\n' if fault else '')+'Target XYZ: '+xyz(d.get('target'))+'\nReported XYZ: '+xyz(d.get('actual'))
         text+='\n'+str(d.get('preflight','Checks not yet run'))
         if d.get('query_count') is not None:
             text+=f" · {d['query_count']} queries · {d.get('reused_samples',0)} reused"
@@ -817,13 +903,13 @@ class Window(QMainWindow):
         if state.get('holding'): issues.append('Secure and release electrode')
         if self.mode.currentData()=='hardware':
             if (ROOT/'runs'/'recovery.json').exists() and not self.running_batch:
-                issues.append('Inspect unresolved electrode in Settings → Quality checks')
+                issues.append('Inspect unresolved electrode in Settings → Measurement → Quality checks')
             if self.robot_diagnostics.get('alarm_monitor','').startswith('unavailable'):
                 issues.append('Restore alarm feedback before a batch')
             if not state.get('homed'): issues.append('Home in Manual robot')
             if self.robot_diagnostics.get('fault'): issues.append('Inspect robot diagnostic details')
             for key,label in [('calibrated','Verify station calibration'),('fixture_verified','Verify gripper and fixture')]:
-                if not self.fields[key].isChecked(): issues.append(label+' in Robot calibration')
+                if not self.fields[key].isChecked(): issues.append(label+' in Calibration')
         return issues
 
     def show_readiness(self):
@@ -843,21 +929,40 @@ class Window(QMainWindow):
         view=QGraphicsView(scene)
         layout.addWidget(view)
         settings=self.read_settings(False)
-        poses=[settings.rack_pose(int(self.queue_table.item(i,0).text())) for i in range(self.queue_table.rowCount())]
+        if settings.platform and not self.busy:
+            row=QHBoxLayout()
+            row.addWidget(QLabel('Queue a full module'))
+            def select_module(i):
+                if self.busy: return
+                self.fields['first_electrode'].setValue(8*i+1)
+                self.fields['electrodes'].setValue(8)
+                dialog.accept()
+            for i in range(len(settings.platform['modules'])):
+                row.addWidget(button(chr(65+i),lambda checked=False,n=i:select_module(n)))
+            row.addStretch()
+            layout.addLayout(row)
+        if settings.platform and settings.first_electrode+settings.electrodes-1>len(settings.platform['modules'])*8:
+            self.statusBar().showMessage('Queue exceeds installed racks.')
+            return
+        slots=(range(1,8*len(settings.platform['modules'])+1) if settings.platform else
+               range(settings.first_electrode,settings.first_electrode+settings.electrodes))
+        poses=[settings.rack_pose(i) for i in slots]
         import math
         spacing=min((math.dist(a,b) for i,a in enumerate(poses) for b in poses[:i]),default=20)
         scale=52/max(1,spacing)
         for i,(x,y,_) in enumerate(poses):
-            slot=self.queue_table.item(i,0).text()
-            status=self.queue_table.item(i,2).text()
-            color={'Queued':'#e4ebee','Done':'#91dfcf','Failed':'#ffafad','Stopped':'#ffafad'}.get(status,'#a1cbff')
+            slot=str(slots[i])
+            row_index=slots[i]-settings.first_electrode
+            status=self.queue_table.item(row_index,2).text() if 0<=row_index<self.queue_table.rowCount() else 'Idle'
+            color={'Idle':'#ffffff','Queued':'#e4ebee','Done':'#91dfcf','Failed':'#ffafad','Stopped':'#ffafad'}.get(status,'#a1cbff')
             dot=scene.addEllipse(-21,-21,42,42,QPen(QColor('#446173')),QBrush(QColor(color)))
             dot.setPos(x*scale,-y*scale)
-            label=scene.addSimpleText(slot)
+            label=scene.addSimpleText(settings.address(int(slot)))
             label.setParentItem(dot)
             label.setPos(-label.boundingRect().width()/2,-label.boundingRect().height()/2)
             dot.setToolTip(f'WE {slot} · {status} · ({x:.2f}, {y:.2f}) mm')
-            def choose(event,row=i):
+            def choose(event,row=row_index):
+                if not 0<=row<self.queue_table.rowCount(): return
                 self.queue_table.selectRow(row)
                 self.inspect_slot(row,0)
                 dialog.accept()
@@ -873,7 +978,10 @@ class Window(QMainWindow):
             slot=int(text.text())
             index=self.plot_selection.findData(slot)
             if index>=0: self.plot_selection.setCurrentIndex(index)
-            xyz=self.read_settings(False).rack_pose(slot)
+            try: xyz=self.read_settings(False).rack_pose(slot)
+            except ValueError as exc:
+                self.statusBar().showMessage(str(exc))
+                return
             self.statusBar().showMessage(f'WE {slot} · rack XYZ in mm '+', '.join(f'{v:.2f}' for v in xyz))
 
     def refresh_controls(self):
@@ -906,6 +1014,7 @@ class Window(QMainWindow):
             visible=radial if key not in ('rack_x','rack_y') else not radial
             field.parentWidget().layout().setRowVisible(field,visible)
             field.setEnabled(idle and visible)
+        self.fields['route_simplification'].setEnabled(idle and not self.s.platform)
         self.placement_export.setEnabled(idle); self.rack_export.setEnabled(idle)
         self.lattice_preset.setEnabled(idle)
         self.clear_plan_button.setEnabled(idle and bool(self.s.transfer_plan))
@@ -916,8 +1025,11 @@ class Window(QMainWindow):
         can_check=idle and hardware and d.get('robot',False) and d.get('homed',False)
         if self.workspace_explorer: self.workspace_explorer.set_available(can_check)
         if self.layout_wizard: self.layout_wizard.set_available(can_check and not d.get('holding',False),idle and d.get('robot',False),self.busy)
-        self.route_check.setEnabled(can_check); self.manual_route_check.setEnabled(can_check)
-        self.alarm_clear.setEnabled(idle and hardware and d.get('robot',False))
+        self.review_route.setEnabled(can_check); self.route_check.setEnabled(can_check); self.manual_route_check.setEnabled(can_check)
+        self.platform_editor.toggle.setEnabled(idle and not d.get('holding'))
+        rejected=self.robot_diagnostics.get('stationary_rejection') and self.robot_diagnostics.get('alarms')==[] and self.robot_diagnostics.get('alarm_monitor')=='available'
+        self.alarm_clear.setEnabled(idle and hardware and d.get('robot',False) and not rejected)
+        self.alarm_clear.setToolTip('No active alarm. Adjust the target and recheck the route.' if rejected else 'Clearing alarms invalidates homing.')
         lattice=self.fields['rack_design'].currentData()=='lattice'
         switched=self.rack_sections.isTabVisible(0)==lattice
         for index in range(4):
@@ -938,7 +1050,7 @@ class Window(QMainWindow):
         first=self.fields['first_electrode'].value(); count=self.fields['electrodes'].value()
         self.queue_table.setRowCount(count)
         for row,index in enumerate(range(first,first+count)):
-            for col,text in enumerate((str(index),f'WE {index:02d}','Queued')):
+            for col,text in enumerate((str(index),self.s.address(index) if self.s.platform else f'WE {index:02d}','Queued')):
                 self.queue_table.setItem(row,col,QTableWidgetItem(text))
     def start_run(self,rehearsal=False):
         if self.busy: return
@@ -948,13 +1060,14 @@ class Window(QMainWindow):
             if self.device_state.get('holding'): raise ValueError('Release or secure the currently held electrode before starting a new batch')
         except Exception as exc: QMessageBox.warning(self,'Batch not ready',str(exc)); return
         self.s=s
+        self.platform_editor.p=s.platform
         self.plot_step=None
         for tracker in (self.experiment_tracker,self.manual_tracker): tracker.clear_trail()
         self.plot.clear(); self.plot.synthetic=s.mode=='simulation'; self.plot_selection.clear(); self.plot_selection.addItem('All electrodes',None)
         self.queue_table.setRowCount(s.electrodes)
         for row,index in enumerate(range(s.first_electrode,s.first_electrode+s.electrodes)):
-            self.plot_selection.addItem(f'Electrode {index}',index)
-            for col,text in enumerate((str(index),f'WE {index:02d}','Queued')): self.queue_table.setItem(row,col,QTableWidgetItem(text))
+            self.plot_selection.addItem(f'Electrode {s.address(index)}',index)
+            for col,text in enumerate((str(index),self.s.address(index) if self.s.platform else f'WE {index:02d}','Queued')): self.queue_table.setItem(row,col,QTableWidgetItem(text))
         self.plot.update(); self.log.clear(); self.progress.setRange(0,s.electrodes); self.progress.setValue(0)
         self.running_batch=True; self.paused=False; self.pause.setText('Pause'); self.state.setText('Starting…'); self.submit('rehearse' if rehearsal else 'run')
     def select_plot(self):
@@ -992,6 +1105,9 @@ class Window(QMainWindow):
             self.log.appendPlainText(message); self.statusBar().showMessage(message)
             if command in ('run','rehearse'): self.state.setText('Stopped' if message=='Stopped' else 'Failed')
             if not self._close_pending and message!='Stopped': QMessageBox.warning(self,'Device operation stopped',message)
+        elif command=='check_layout':
+            self.platform_editor.report.setText(message)
+            self.statusBar().showMessage(message)
         elif command not in ('run','rehearse'): self.statusBar().showMessage(command.replace('_',' ').capitalize()+' completed')
         if command=='rehearsal_pose' and ok:
             self.apply_compact_rehearsal(self.current_pose)
@@ -1019,6 +1135,12 @@ class Window(QMainWindow):
         if station==3: self.fields['safe_z'].setValue(self.current_pose['z'])
         else:
             prefix=('rack','cell','rinse')[station]
+            if station==0 and self.s.platform:
+                self.nav.setCurrentRow(2)
+                self.settings_tabs.setCurrentIndex(1)
+                self.robot_sections.setCurrentIndex(0)
+                self.capture_reference(1)
+                return
             if station==0 and self.fields['rack_layout'].currentData()=='radial':
                 import math
                 self.fields['rack_radius'].setValue(math.hypot(self.current_pose['x'],self.current_pose['y']))
@@ -1092,7 +1214,9 @@ class Window(QMainWindow):
             try:
                 from .rack_cad import export_rack
                 path=export_rack(s,folder); meta=json.loads(Path(folder,'rack_manifest.json').read_text())
-                if s.rack_design=='lattice':
+                if s.platform:
+                    self.statusBar().showMessage(f'Exported {len(s.platform["modules"])} modules. Print quantities are in ASSEMBLY.md.')
+                elif s.rack_design=='lattice':
                     self.statusBar().showMessage(f'Modular rack exported: {len(meta["modules"])} top modules, {meta["foot_quantity"]} identical feet, {meta["holder_quantity"]} holders. See ASSEMBLY.md and rack_manifest.json; teach rack Z.')
                 else:
                     size=[b-a for a,b in zip(*meta['bounds_mm'])]

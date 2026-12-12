@@ -14,6 +14,8 @@ session=tempfile.TemporaryDirectory()
 root_patch=patch.object(app_module,'ROOT',Path(session.name)); root_patch.start()
 app=QApplication([]); app.setStyle('Fusion'); app.setStyleSheet(STYLE)
 warnings=[]; QMessageBox.warning=lambda *args:warnings.append(args[-1])
+# Exercise the legacy saved-layout migration and map-fitting workflow.
+Path(session.name,'settings.json').write_text('{}')
 w=Window(); w.show()
 def idle():
     deadline=time.monotonic()+5
@@ -69,7 +71,8 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
     assert [c for c in arm.calls if isinstance(c,tuple) and c[0]=='move']==before
     assert w.robot_diagnostics['target']['z']==100 and w.robot_diagnostics['actual']['z']==68.8
     assert w.robot_diagnostics['rejected_pose']['z']>70
-    assert 'ROBOT FAULT' in w.experiment_diagnostic.text() and not w.start.isEnabled()
+    assert 'TARGET REJECTED' in w.experiment_diagnostic.text() and not w.start.isEnabled()
+    assert w.device_state['homed'] and not w.alarm_clear.isEnabled()
     assert warnings and 'Controller rejected' in warnings[-1]; warnings.clear()
     w.nav.setCurrentRow(0); w.resize(1280,900); app.processEvents()
     assert w.width()<=1280 and w.height()<=900
@@ -148,7 +151,7 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
         w.preview_rack_fit()
     assert w.current_pose==anchor and not any(c=='clear' or c=='stop' or isinstance(c,tuple) and c[0] in ('move','home','grip') for c in arm.calls[calls:])
     assert 'Supported' in w.map_feedback.text()
-    w.nav.setCurrentRow(2); w.settings_tabs.setCurrentIndex(3)
+    w.nav.setCurrentRow(2); w.settings_tabs.setCurrentIndex(4); w.advanced.setCurrentIndex(0)
     w.resize(1440,960); app.processEvents()
     w.workspace_sections.setCurrentIndex(1); app.processEvents()
     scroll=w.workspace_sections.currentWidget()

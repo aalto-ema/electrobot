@@ -38,6 +38,16 @@ Normal experiments release the carrier in the cell before measurement, retrieve 
 
 The hardware adapter calls `dobotkit 0.2.0`'s `set_speed(velocity, acceleration)`. Inspection of the installed SDK on 2026-10-14 showed it writes the same values to both `SetPTPCommonParams` (velocity/acceleration ratios) and `SetPTPCoordinateParams` (XYZ/R velocity and acceleration). The app's 0–100 settings are therefore not a pure percentage control or a calibrated mm/s interface; low values may compound across both parameter sets. Actual controller interpretation and achieved speeds have not been measured on the lab arm. The compact rehearsal preset sets both values to 10; edit Motion afterward when testing other settings. Simulation instead uses `simulation_speed`; changing hardware velocity does not accelerate simulated movement. Short hardware moves also incur command/feedback overhead and configured handling waits. Separating ratio and Cartesian limits is a possible future change, not current behavior.
 
+## Modular platform and homing
+
+A fresh Window uses `platform_geometry.preset`. Missing or empty `Settings.platform` keeps the legacy grid/arc contract below. The plate origin is a fixture datum. Translate by the negative base centre, then rotate by the plate angle to obtain robot XY. A1/A4 teaching fits a rigid transform with no rescaling. Cell and rinse XY persist in robot coordinates and move with the plate on realignment. Tool Z values remain separate from bench heights.
+
+`platform_ui.py` edits the plate and shows installed modules independently of batch size. `Settings.rack_pose` delegates to `platform_geometry.slot` with the printed module's seat coordinates. `rack_export_positions` includes all installed positions. `placement_pdf` draws module and base footprints. `rack_cad.export_platform` reuses checked plates and writes assembly origins, angles, print counts and spacers.
+
+`Settings.visits` builds approach and departure steps split by handling barriers. Platform runs compile the selected itinerary before handling. `travel_steps` uses a planar visibility graph around expanded fixture outlines at Travel Z, excluding the origin and destination fixtures. The base remains excluded from travel. The unseat, slot slide and reverse insertion steps are individual completed moves outside queued transfer sections. Legacy transfer graphs cannot substitute for these paths. Nominal 2D clearance does not model the arm, cables or fingers. Controller sampling remains independent.
+
+`DeviceWorker` owns homing. `DobotRobot.home` checks a custom endpoint with CheckPoseLimit before sending DobotKit home parameters, then verifies queue completion and pose. Only a typed `TargetRejected` before handling can preserve an existing reference on a confirmed alarm-free empty arm. A stopped queue after a physical fault still requires homing.
+
 ## Settings and coordinate contract
 
 `Settings` fields persist as JSON. New fields need defaults to load older profiles. The application reads/writes fields generically; construction and enum choices still need explicit UI widgets. Profiles preserve the selected session mode; a new session starts in Simulation.

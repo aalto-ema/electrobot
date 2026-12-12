@@ -2,6 +2,10 @@
 
 Last reviewed: 2026-12-12. Update this document when capabilities or physical evidence change. Source code describes behavior; a passing mocked test is not a lab commissioning result.
 
+## Settings layout
+
+All seven Settings pages use compact controls. Robot calibration, Workspace and Rack design keep diagrams visible above task-specific sections. In macOS offscreen Qt checks at 1440 × 960 and 1120 × 760, the default sections fit without scrolling, including the saved 32-electrode radial layout. Larger fonts and custom divider positions can still require scrolling.
+
 ## 2026-12-12 screening update
 
 Recovery controls, incremental logs, per-step measurement records, optional query reuse and slow probing, a compact dashboard, a selectable rack, ordered CV/LSV/CA/OCP methods, image and OCP screening, recovery tracking and local research reports are implemented. The SDK interface was checked against the pinned 2.2.0 wheel. All 93 unit tests and three offscreen UI checks passed. An accelerated simulation of the saved 32-slot layout ran OCP, CV, CA and LSV on every electrode, producing 128 traces. The separate UI test exported four traces to a screening report.

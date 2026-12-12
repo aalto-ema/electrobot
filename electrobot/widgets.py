@@ -91,7 +91,7 @@ class CapSketch(QWidget):
             p.drawText(QRectF(cx+x*scale-25,cy+27,50,25),Qt.AlignmentFlag.AlignCenter,text)
         p.fillRect(QRectF(cx-6*scale,cy-d*scale/2,12*scale,s.cap_wall*scale+2*scale),QColor('#f7fafc'))
         p.drawText(QRectF(0,10,self.width(),30),Qt.AlignmentFlag.AlignCenter,f'Top view · Ø {d:.1f} mm · not to scale')
-        p.drawText(QRectF(0,self.height()-35,self.width(),25),Qt.AlignmentFlag.AlignCenter,'Spout notch / vent at top · dry WE contact still to be designed')
+        p.drawText(QRectF(2,self.height()-48,self.width()-4,46),Qt.AlignmentFlag.AlignCenter,'Spout notch / vent at top\nDry WE contact is separate')
 
 def button(text,callback,primary=False):
     b=QPushButton(text); b.clicked.connect(callback)

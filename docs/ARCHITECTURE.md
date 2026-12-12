@@ -16,6 +16,7 @@ This document maps implementation responsibilities. User setup and operation bel
 
 | Module | Responsibility |
 | --- | --- |
+| `settings_layout.py` | Settings-only styles, paired forms, coordinate matrices and independently scrolling sections below resizable diagrams |
 | `app.py` | Main window, Experiment/Manual robot/Settings pages, parameter widgets, command submission, feedback and export actions |
 | `config.py` | Settings defaults and validation, rectangular/radial slot coordinates, complete-row export extent, protocol points |
 | `worker.py` | Serialized device owner, mode/connection state, idle pose polling, command execution and Qt signals |

@@ -32,9 +32,14 @@ class CalibrationDiagram(QWidget):
         if self.settings is None: return
         s=self.settings; p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         factor=min(self.width()/960,self.height()/410)
-        p.translate((self.width()-960*factor)/2,(self.height()-410*factor)/2)
+        # Keep equal XY scaling while spacing the two views across wide panels.
+        p.fillRect(self.rect(),QColor('#f4f8fa'))
+        gap=(self.width()/factor-960)/2
+        p.translate(gap*factor/2,(self.height()-410*factor)/2)
         p.scale(factor,factor)
-        p.fillRect(QRectF(0,0,960,410),QColor('#f4f8fa'))
+        font=p.font()
+        font.setPixelSize(min(18,max(13,round(12/factor))))
+        p.setFont(font)
         def text(x,y,t):
             p.setPen(QColor('#234452')); p.drawText(QPointF(x,y),t)
         def line(x,y,a,b,color='#0e9f92',dash=False):
@@ -42,7 +47,7 @@ class CalibrationDiagram(QWidget):
         def dot(x,y,color='#0e9f92',radius=4,filled=True):
             p.setPen(QPen(QColor(color),1.5)); p.setBrush(QColor(color) if filled else Qt.BrushStyle.NoBrush)
             p.drawEllipse(QPointF(x,y),radius,radius); p.setBrush(Qt.BrushStyle.NoBrush)
-        text(20,25,'TOP VIEW · actual robot XY coordinates'); text(510,25,'SIDE VIEW · actual Z heights')
+        text(20,25,'TOP VIEW · actual robot XY coordinates'); text(510+gap,25,'SIDE VIEW · actual Z heights')
         if s.rack_layout=='radial':
             text(20,45,f'Arc r={s.rack_radius:g} mm; start {s.rack_start_angle:g}°; step {s.rack_angle_step:g}°')
         # Include limits, all displayed rack slots, stations and origin. Equal XY
@@ -99,13 +104,13 @@ class CalibrationDiagram(QWidget):
             text(20,356,'Reach is checked by the controller when enabled')
             text(20,378,'Saved map: advisory only' if s.workspace_map else 'No configured XYZ or radial restriction')
             columns,rows,_=rack_layout(s)
-            text(510,334,f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
+            text(510+gap,334,f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
         elif self.workspace:
             text(20,334,f'X [{s.workspace_x_min:g}, {s.workspace_x_max:g}]   Y [{s.workspace_y_min:g}, {s.workspace_y_max:g}] mm')
             text(20,356,f'Radius [{s.workspace_radius_min:g}, {s.workspace_radius_max:g}] mm from base')
             text(20,378,'Map: green support / red rejection / grey unknown' if s.workspace_map else 'Allowed XY = rectangle ∩ radial band')
             columns,rows,_=rack_layout(s)
-            text(510,334,f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
+            text(510+gap,334,f'{s.rack_layout.title()} rack: {columns} slots/row × {rows}; pitch {s.rack_pitch:g} mm')
         else:
             columns,rows,_=rack_layout(s)
             text(20,334,f'{columns} columns × {rows} rows; pitch {s.rack_pitch:g} mm; order +X then +Y')
@@ -113,6 +118,7 @@ class CalibrationDiagram(QWidget):
             text(20,378,f'Cell ({s.cell_x:g}, {s.cell_y:g}); rinse ({s.rinse_x:g}, {s.rinse_y:g}) mm')
         # Side view: shared absolute-Z scale. Station columns are categorical;
         # their XY positions are represented in the top view.
+        p.translate(gap,0)
         live_z=self.pose['z'] if self.pose else s.safe_z
         heights=[s.rack_z,s.cell_z,s.rinse_z,s.safe_z,live_z]
         if s.workspace_enabled: heights += [s.workspace_z_min,s.workspace_z_max]
@@ -126,14 +132,15 @@ class CalibrationDiagram(QWidget):
         levels=[(s.safe_z,'Travel Z','#0e9f92')]
         if s.workspace_enabled: levels += [(s.workspace_z_max,'Z max','#635bce'),(s.workspace_z_min,'Z min','#635bce')]
         for z,name,color in levels:
-            y=zy(z); line(540,y,940,y,color,name=='Travel Z'); text(800 if name.startswith('Z ') else 550,y-5,f'{name} {z:g} mm')
+            y=zy(z); line(540,y,940,y,color,name=='Travel Z'); text(835 if name.startswith('Z ') else 545,y-5,f'{name} {z:g} mm')
         for x,z,label in ((635,s.rack_z,'Rack grip'),(760,s.cell_z,'Cell seat'),(885,s.rinse_z,'Rinse dip')):
             line(x,zy(s.safe_z),x,zy(z)); dot(x,zy(z)); text(x-37,zy(z)+18,label); text(x-30,zy(z)+35,f'Z={z:g}')
         if self.pose:
-            y=zy(live_z); line(540,y,940,y,'#d97706',True); text(700,y-6,f'Robot Z {live_z:g}')
+            y=zy(live_z); line(540,y,940,y,'#d97706',True); text(713,y-6,f'Robot Z {live_z:.1f}')
         text(510,356,f'Tool R {s.tool_r:g}° about vertical Z; no tilt')
         text(510,378,'Lift → transfer at Travel Z → lower')
-        text(20,400,'Distances plotted to scale; labels may overlap for nearby stations. Tool coordinates, not electrode tip depth. No collision model.')
+        p.translate(-gap,0)
+        text(20,400,'Tool coordinates in mm. Nearby labels may overlap. Physical clearance requires verification.')
         p.end()
 
 

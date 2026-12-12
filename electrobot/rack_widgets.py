@@ -58,7 +58,7 @@ class RackDiagram(QWidget):
         xmin=min(x for x,y,z in positions)-d['outer']; xmax=max(x for x,y,z in positions)+d['outer']
         ymin=min(y for x,y,z in positions)-d['outer']; ymax=max(y for x,y,z in positions)+d['outer']
         k=min(410/max(xmax-xmin,1),205/max(ymax-ymin,1))
-        def xy(x,y): return QPointF(575+(x-xmin)*k,260-(y-ymin)*k)
+        def xy(x,y): return QPointF(777+(x-(xmin+xmax)/2)*k,158-(y-(ymin+ymax)/2)*k)
         text(565,20,'TOP VIEW · exact experiment XY coordinates')
         text(565,40,f'{len(positions)} seats · {len(groups)} modules · up to {s.rack_module_slots} slots/module')
         p.save(); p.setClipRect(QRectF(565,50,425,216))
@@ -73,8 +73,8 @@ class RackDiagram(QWidget):
                 if i in m['supports']:
                     p.setPen(QPen(QColor('#087f73'),1)); p.setBrush(QColor('#087f73'))
                     for sign in (-1,1): p.drawEllipse(xy(x+sign*dx,y+sign*dy),2,2)
-                text(pos.x()-4,pos.y()+4,str(m['slots'][i]))
+                if d['outer']*k>=10: text(pos.x()-6,pos.y()+4,str(m['slots'][i]))
         p.restore(); p.setBrush(Qt.BrushStyle.NoBrush)
         text(565,282,'Colours = separate top modules; green dots = foot pegs.')
-        text(565,304,f'Minimum provisional spacing: {d["separation"]:g} mm. Finger clearance needs testing.')
+        text(565,304,f'Min. spacing {d["separation"]:g} mm · verify finger clearance.')
         p.end()

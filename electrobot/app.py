@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButt
     QPlainTextEdit,QFileDialog,QMessageBox,QSplitter,QTabWidget,QTableWidget,QTableWidgetItem,
     QHeaderView,QAbstractItemView,QSizePolicy)
 from .config import Settings
+from . import settings_layout as layout
 from .calibration_widgets import CalibrationDiagram,RobotTracker
 from .rack_widgets import RackDiagram
 from .worker import DeviceWorker,recovery
@@ -36,7 +37,7 @@ class Window(QMainWindow):
         shell.setContentsMargins(0,0,0,0); shell.setSpacing(0)
         sidebar=QWidget(); self.sidebar=sidebar; sidebar.setObjectName('sidebar'); sidebar.setFixedWidth(195)
         sl=QVBoxLayout(sidebar); sl.setContentsMargins(20,30,20,24)
-        brand=QLabel('electrobot'); brand.setObjectName('brand'); sl.addWidget(brand)
+        brand=QLabel('electrobot'); self.brand=brand; brand.setObjectName('brand'); sl.addWidget(brand)
         subtitle=QLabel('ELECTROCHEMISTRY\nWORKBENCH'); subtitle.setObjectName('navsub'); sl.addWidget(subtitle); sl.addSpacing(30)
         self.nav=QListWidget(); self.nav.addItems(['Experiment','Manual robot','Settings']); sl.addWidget(self.nav)
         self.sidebar_status=QLabel('Simulation\nNo physical commands'); self.sidebar_status.setObjectName('navsub'); self.sidebar_status.setWordWrap(True); sl.addWidget(self.sidebar_status)
@@ -112,7 +113,11 @@ class Window(QMainWindow):
             f.setRange(minimum if minimum is not None else .01,maximum or 10000); f.setValue(value)
             f.setSingleStep(.01 if key.endswith('_v') or key=='scan_rate' else 1)
         else: f=QLineEdit(value)
-        f.setMinimumWidth(110); self.fields[key]=f; form.addRow(label,f); return f
+        f.setMinimumWidth(110)
+        self.fields[key]=f
+        if form is not None: form.addRow(label,f)
+        f.setAccessibleName(label)
+        return f
     def settings_group(self,title,items):
         g=QGroupBox(title); f=QFormLayout(g); f.setContentsMargins(16,24,16,16); f.setVerticalSpacing(10)
         for item in items: self.field(f,*item)
@@ -157,6 +162,8 @@ class Window(QMainWindow):
             self._route_stale=True
             self.robot_diagnostics['preflight']='Not checked for current settings'
             self.update_diagnostic_labels()
+        self.sketch.s=s
+        self.sketch.update()
         self.update_map_feedback(s)
         if hasattr(self,'plan_feedback'):
             self.plan_feedback.setText(('Saved controller-sampled transfer network; rehearsal and experiments use its waypoints.' if s.transfer_plan else 'No transfer plan saved; transfers use straight lines.'))
@@ -172,7 +179,11 @@ class Window(QMainWindow):
         if self.robot_diagnostics.get('fault'): messages.append(self.robot_diagnostics['fault'])
         text=('Check settings:\n'+'\n'.join('• '+m for m in messages[:12])+(f'\n… {len(messages)-12} more issues' if len(messages)>12 else '')) if messages else '✓ Dimensions and selected route endpoints are compatible. Physical clearance still needs verification.'
         for label in (self.calibration_feedback,self.workspace_feedback,self.rack_feedback):
-            label.setText(text); label.setStyleSheet('color: #b53636;' if messages else 'color: #08796f;')
+            label.setToolTip(text if messages else '')
+            summary=messages[0].splitlines()[0] if messages else text
+            if len(messages)>1: summary+=f'  ·  +{len(messages)-1} more (hover for details)'
+            label.setText(summary)
+            label.setStyleSheet('color: #b53636;' if messages else 'color: #08796f;')
         if hasattr(self,'worker'): self.refresh_controls()
 
     def compact_rehearsal_preset(self):
@@ -338,54 +349,98 @@ class Window(QMainWindow):
         tt.addWidget(self.teach_station); self.teach_button=button('Use current pose',self.teach_pose); tt.addWidget(self.teach_button)
         tt.addWidget(self.note('Copies reported coordinates into Settings. Save the profile after checking clearance paths.')); bottom.addWidget(teach); l.addLayout(bottom); l.addStretch()
     def settings_tab(self,title):
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        content=QWidget(); layout=QVBoxLayout(content); layout.setSpacing(16); scroll.setWidget(content); self.settings_tabs.addTab(scroll,title); return layout
+        return layout.section(self.settings_tabs,title)
+
     def calibration_tab(self,title,diagram_type=None):
-        tab=QWidget(); outer=QVBoxLayout(tab); outer.setContentsMargins(10,10,10,10)
-        feedback=self.note(''); outer.addWidget(feedback)
-        split=QSplitter(Qt.Orientation.Vertical); outer.addWidget(split,1)
-        diagram=diagram_type() if diagram_type else CalibrationDiagram(workspace=True); diagram.setMinimumHeight(240); split.addWidget(diagram)
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QScrollArea.Shape.NoFrame); scroll.setMinimumHeight(140)
-        content=QWidget(); layout=QVBoxLayout(content); layout.setSpacing(16); scroll.setWidget(content); split.addWidget(scroll)
-        split.setChildrenCollapsible(False); split.setSizes([300,400]); split.setStretchFactor(0,0); split.setStretchFactor(1,1)
-        split.setHandleWidth(8); split.handle(1).setToolTip('Drag to resize the diagram and settings areas')
-        split.setStyleSheet('QSplitter::handle:vertical { background: #d6e0e5; margin: 2px 0; }')
-        self.settings_tabs.addTab(tab,title)
-        return layout,feedback,diagram,scroll
+        feedback=self.note('')
+        feedback.setMaximumHeight(55)
+        diagram=diagram_type() if diagram_type else CalibrationDiagram(workspace=True)
+        sections,panel=layout.diagram_page(self.settings_tabs,title,diagram,feedback)
+        return sections,feedback,diagram,panel
+
     def make_settings(self):
-        w,l=self.page(); actions=QHBoxLayout(); self.save_button=button('Save configuration',self.save,True); self.load_button=button('Load configuration…',self.load)
+        w,l=self.page()
+        w.setObjectName('settingsPage')
+        w.setStyleSheet(layout.STYLE)
+        l.setSpacing(8)
+        actions=QHBoxLayout(); self.save_button=button('Save configuration',self.save,True); self.load_button=button('Load configuration…',self.load)
         self.placement_export=button('Export placement PDF…',self.export_placement)
         actions.addWidget(self.save_button); actions.addWidget(self.load_button); actions.addWidget(self.placement_export); actions.addStretch(); l.addLayout(actions)
         self.settings_tabs=QTabWidget(); l.addWidget(self.settings_tabs)
-        devices=self.settings_tab('Devices'); devices.addWidget(self.note('Hardware packages: requirements-hardware.txt. Start DobotLink on the robot computer. PalmSens requires its .NET runtime and USB drivers. Connection changes take effect after disconnect/reconnect.'))
-        devices.addWidget(self.settings_group('DobotLink connection', [('robot_port','Robot port (auto / COM… / cu.usbmodem…)'),('robot_host','DobotLink host'),('robot_ws_port','WebSocket port',1,65535),('robot_timeout','RPC timeout (s)',1,30)]))
-        devices.addWidget(self.settings_group('PalmSens & camera', [('potentiostat_id','Potentiostat ID (blank = one device)'),('sdk_timeout','SDK timeout margin (s)',5,120),('camera_index','Camera index (-1 = auto)',-1,20)])); devices.addStretch()
-        protocol=self.settings_tab('Measurement defaults'); protocol.addWidget(self.settings_group('Acquisition', [('step_v','Potential step (V)',.0001,1),('reference_label','Reference electrode'),('simulation_speed','Simulation multiplier',.1,100)]))
-        acquisition=QGroupBox('Instrument defaults'); f=QFormLayout(acquisition)
+        devices=self.settings_tab('Devices')
+        robot_link=self.settings_group('DobotLink',[
+            ('robot_port','Robot port'),('robot_host','Host'),('robot_ws_port','WebSocket port',1,65535),
+            ('robot_timeout','RPC timeout (s)',1,30)])
+        instrument=self.settings_group('PalmSens && camera',[
+            ('potentiostat_id','Potentiostat ID'),('sdk_timeout','SDK timeout margin (s)',5,120),
+            ('camera_index','Camera index',-1,20)])
+        self.fields['robot_port'].setToolTip('auto, COM port or cu.usbmodem device')
+        self.fields['potentiostat_id'].setPlaceholderText('Blank for one device')
+        self.fields['camera_index'].setSpecialValueText('Auto')
+        layout.columns(devices,robot_link,instrument)
+        devices.addWidget(self.note('Start DobotLink on the robot computer. Disconnect before changing connection settings. PalmSens requires its .NET runtime and USB drivers.'))
+
+        protocol=self.settings_tab('Measurement defaults')
+        inputs=self.settings_group('Acquisition',[
+            ('step_v','Potential step (V)',.0001,1),('reference_label','Reference electrode'),
+            ('simulation_speed','Simulation multiplier',.1,100)])
+        acquisition=QGroupBox('Instrument defaults')
+        f=QFormLayout(acquisition)
         self.combo_field(f,'current_range_ua','Fixed current range',[(f'{v:g} µA',v) for v in (.001,.01,.1,1,10,100,1000,10000)])
-        self.combo_field(f,'power_frequency','Mains frequency',[('50 Hz',50),('60 Hz',60)]); protocol.addWidget(acquisition)
-        protocol.addWidget(self.note('Native PalmSens CV returns to its start potential. Hardware ignores the simulation multiplier. Current and potential values are recorded from SDK data; CSV time is nominal CV sample time.')); protocol.addStretch()
-        robot,self.calibration_feedback,self.calibration_diagram,self.calibration_scroll=self.calibration_tab('Robot calibration')
-        robot.addWidget(button('Find a working layout…',self.open_layout_wizard,True))
-        self.plan_feedback=self.note('No transfer plan saved; transfers use straight lines.')
-        robot.addWidget(self.plan_feedback)
-        self.clear_plan_button=button('Remove transfer plan · use straight transfers',self.clear_transfer_plan); robot.addWidget(self.clear_plan_button)
-        self.preset_button=button('Compact rehearsal from current pose',self.compact_rehearsal_preset,True); robot.addWidget(self.preset_button)
-        robot.addWidget(self.note('Empty-gripper preset: read the live pose, use it as rack slot 1, offset cell +10 mm X and rinse +10 mm X/+10 mm Y, and set travel Z +5 mm. No movement is commanded. Readiness is cleared.'))
-        self.screening_preset_button=button('Apply 32-electrode screening preset',self.apply_screening_preset)
-        robot.addWidget(self.screening_preset_button)
-        robot.addWidget(self.note('Provisional layout: two arcs of 16 slots at radii 210 / 250 mm, spanning −75° to +75°. Cell (140, −70), rinse (140, 70); station Z 0, travel Z 40 mm. Application bounds are turned off; readiness is cleared. Teach actual heights and verify clearance. No movement is commanded.'))
-        layout_group=QGroupBox('Rack layout'); lf=QFormLayout(layout_group)
-        self.combo_field(lf,'rack_layout','Slot arrangement',[('Rectangular grid','rectangular'),('Radial arcs around robot base','radial')]); robot.addWidget(layout_group)
-        robot.addWidget(self.settings_group('Radial layout (mm / degrees)', [('rack_radius','First row radius',1,400),('rack_start_angle','Slot 1 angle (°)',-180,180),('rack_angle_step','Angle between slots (°)',.1,90)]))
-        robot.addWidget(self.note('Radial: Columns means slots per arc row; Slot pitch is the radial distance between rows. Angles start on +X and increase towards +Y. First-slot X/Y apply only to rectangular layouts.'))
-        row=QHBoxLayout()
-        row.addWidget(self.settings_group('Rack (mm)', [('rack_columns','Columns',1,20),('rack_pitch','Slot pitch'),('rack_x','First slot X',-400,400),('rack_y','First slot Y',-400,400),('rack_z','Gripping Z',-100,300),('safe_z','Travel Z',-100,300)]))
-        row.addWidget(self.settings_group('Stations (mm)', [('cell_x','Cell X',-400,400),('cell_y','Cell Y',-400,400),('cell_z','Cell seating Z',-100,300),('rinse_x','Rinse X',-400,400),('rinse_y','Rinse Y',-400,400),('rinse_z','Rinse dipping Z',-100,300),('tool_r','Carrier rotation (°)',-90,90)])); robot.addLayout(row)
-        robot.addWidget(self.settings_group('Transfer motion options', [('route_simplification','Route simplification'),('continuous_motion','Continuous motion (queued transfers)')]))
-        robot.addWidget(self.note('Simplification checks shortcuts with the controller before hardware handling; use Check planned route to prepare/save shortcuts for an existing layout. Continuous motion queues horizontal waypoints without an application pause at each point. The controller may still slow or stop at corners; this is not native corner blending. Lifts, descents and gripping still finish separately. Both options are off by default.'))
-        robot.addWidget(self.settings_group('Motion', [('robot_direct_speed','Use Cartesian speed directly (100% ratio)'),('robot_velocity','Velocity setting',.1,100),('robot_acceleration','Acceleration setting',.1,100),('motion_timeout','Motion timeout (s)',1,120),('home_timeout','Homing timeout (s)',20,180),('position_tolerance','XYZ tolerance (mm)',.05,5),('rotation_tolerance','R tolerance (°)',.1,5),('grip_dwell','Gripper dwell (s)',.1,10)]))
-        robot.addWidget(self.note('XYZ tolerance is the maximum distance between the commanded and reported tool positions; R tolerance is the allowed angular error. Gripper dwell is the wait after an open/close command. Motion/home timeouts limit how long completion is awaited. Velocity and acceleration are SDK settings (0–100), not guaranteed mm/s or mm/s².'))
+        self.combo_field(f,'power_frequency','Mains frequency',[('50 Hz',50),('60 Hz',60)])
+        layout.columns(protocol,inputs,acquisition)
+        protocol.addWidget(self.note('CV returns to the start potential. Sweep times are nominal. The speed multiplier applies only to simulation.'))
+
+        tabs,self.calibration_feedback,self.calibration_diagram,_=self.calibration_tab('Robot calibration')
+        self.robot_sections=tabs
+        robot=layout.section(tabs,'Rack && stations')
+        self.calibration_scroll=tabs.widget(0)
+        rack_positions=self.settings_group('Rack geometry (mm)',[
+            ('rack_columns','Columns',1,20),('rack_pitch','Slot pitch'),('rack_z','Gripping Z',-100,300)])
+        form=rack_positions.layout()
+        self.combo_field(form,'rack_layout','Arrangement',[('Rectangular grid','rectangular'),('Radial arcs','radial')])
+        self.field(form,'rack_x','First slot X',-400,400)
+        self.field(form,'rack_y','First slot Y',-400,400)
+        self.field(form,'rack_radius','First radius',1,400)
+        self.field(form,'rack_start_angle','First angle (°)',-180,180)
+        self.field(form,'rack_angle_step','Angle step (°)',.1,90)
+        stations=layout.matrix(self,'Station coordinates (mm)',('X','Y','Z'),[
+            ('Cell',[('cell_x',-400,400),('cell_y',-400,400),('cell_z',-100,300)]),
+            ('Rinse',[('rinse_x',-400,400),('rinse_y',-400,400),('rinse_z',-100,300)])])
+        rotation=self.settings_group('Tool',[('safe_z','Travel Z (mm)',-100,300),('tool_r','Carrier rotation (°)',-90,90)])
+        side=QWidget()
+        side_layout=QVBoxLayout(side)
+        side_layout.setContentsMargins(0,0,0,0)
+        side_layout.addWidget(stations)
+        side_layout.addWidget(rotation)
+        side_layout.addWidget(self.note('Cell Z sets seating depth. Rinse Z sets dip depth. Arc pitch is radial and angles increase from +X to +Y.'))
+        layout.columns(robot,rack_positions,side)
+
+        motion=layout.section(tabs,'Motion')
+        layout.columns(motion,self.settings_group('Transfers',[
+            ('route_simplification','Route simplification'),('continuous_motion','Continuous motion (queued)'),
+            ('robot_direct_speed','Direct Cartesian speed (100% ratio)'),
+            ('robot_velocity','Velocity setting',.1,100),('robot_acceleration','Acceleration setting',.1,100)]),
+            self.settings_group('Completion && gripping',[
+            ('motion_timeout','Motion timeout (s)',1,120),('home_timeout','Homing timeout (s)',20,180),
+            ('position_tolerance','XYZ tolerance (mm)',.05,5),('rotation_tolerance','R tolerance (°)',.1,5),
+            ('grip_dwell','Gripper dwell (s)',.1,10)]))
+        motion.addWidget(self.note('Route simplification checks shortcuts with the controller. Continuous motion queues horizontal moves and can still slow at corners. Lifts, descents and gripping finish separately. Velocity and acceleration are SDK settings.'))
+
+        plans=layout.section(tabs,'Layouts && presets')
+        self.plan_feedback=self.note('')
+        self.clear_plan_button=button('Remove plan · straight transfers',self.clear_transfer_plan)
+        self.preset_button=button('Compact rehearsal from current pose',self.compact_rehearsal_preset)
+        self.screening_preset_button=button('32-electrode screening preset',self.apply_screening_preset)
+        plans.addLayout(layout.line(button('Find a working layout…',self.open_layout_wizard,True),self.clear_plan_button))
+        plans.addWidget(self.plan_feedback)
+        plans.addLayout(layout.line(self.preset_button,self.screening_preset_button))
+        plans.addWidget(self.note('Compact uses the live pose as slot 1 with 10 mm offsets and a 5 mm lift for an empty gripper. Screening uses two arcs of 16 at radii 210 and 250 mm and disables application bounds. Both presets clear readiness without moving the robot.'))
+
+        ready=layout.section(tabs,'Readiness')
+        ready.addWidget(self.settings_group('Hardware batch readiness',[
+            ('calibrated','Station poses and paths calibrated'),('fixture_verified','Gripper, seating and dry contact verified')]))
+        ready.addWidget(self.note('Verify physical clearance, pickup and electrical contact before marking ready. Reported position alone cannot confirm them.'))
         for key,tip in {
             'rack_columns':'Slots increase along +X across this many columns, then advance one pitch along +Y.',
             'rack_pitch':'Center-to-center distance between adjacent rack slots in X and Y.',
@@ -397,59 +452,108 @@ class Window(QMainWindow):
             'position_tolerance':'Maximum XYZ distance error accepted after queue completion.',
             'rotation_tolerance':'Maximum R angle error accepted after queue completion.',
         }.items(): self.fields[key].setToolTip(tip)
-        robot.addWidget(self.settings_group('Hardware batch readiness', [('calibrated','Station poses and paths calibrated'),('fixture_verified','Gripper, seating and dry contact verified')]))
-        robot.addWidget(self.note('Default coordinates and workspace bounds are placeholders. Position feedback verifies arm pose, not successful pickup or electrical contact. No automatic retry is enabled.')); robot.addStretch()
-        bounds,self.workspace_feedback,self.workspace_diagram,self.workspace_scroll=self.calibration_tab('Workspace')
-        bounds.addWidget(self.settings_group('Optional application limits', [('workspace_enabled','Enforce configured workspace bounds')]))
-        bounds.addWidget(self.note('Off by default: stored XYZ/radial bounds do not restrict movement. Controller pose checks, alarms and stop handling remain independent. Enable to impose a smaller working area. Saved maps are advisory; neither maps nor bounds model obstacles.'))
-        bounds.addWidget(self.settings_group('Cartesian bounds (mm)', [(f'workspace_{axis}_{end}',f'{axis.upper()} {end}',-400,400) for axis in 'xyz' for end in ('min','max')]))
-        bounds.addWidget(self.settings_group('Radial bounds from base (mm)', [('workspace_radius_min','Minimum radius',0,400),('workspace_radius_max','Maximum radius',1,400)]))
-        bounds.addWidget(self.settings_group('Rinse footprint (mm)', [('rinse_beaker_diameter','Rinse beaker diameter',10,250)]))
-        bounds.addWidget(self.settings_group('Controller reachability and fault detection', [('controller_preflight','Check controller pose limits before movement'),('reuse_route_check','Reuse accepted samples once within 2 min while stationary'),('conservative_queries','Slow probing · 0.5 s plus 2 s every 50 queries'),('reachability_step','Route sample spacing (mm)',1,50),('motion_stall_timeout','No-progress timeout (s)',1,60)]))
+        tabs,self.workspace_feedback,self.workspace_diagram,_=self.calibration_tab('Workspace')
+        self.workspace_sections=tabs
+        bounds=layout.section(tabs,'Bounds && checks')
+        self.workspace_scroll=tabs.widget(0)
+        limits=layout.matrix(self,'Workspace limits (mm)',('Minimum','Maximum'),[
+            (axis.upper(),[(f'workspace_{axis}_min',-400,400),(f'workspace_{axis}_max',-400,400)]) for axis in 'xyz'
+        ]+[('Radius',[('workspace_radius_min',0,400),('workspace_radius_max',1,400)])])
+        self.field(None,'workspace_enabled','Enforce configured bounds')
+        enabled=self.fields['workspace_enabled']
+        enabled.setText('Enforce configured bounds')
+        limits.layout().addWidget(enabled,5,0,1,3)
+        checks=self.settings_group('Controller && fixtures',[
+            ('controller_preflight','Check controller pose limits'),
+            ('reuse_route_check','Reuse once within 2 min while stationary'),
+            ('conservative_queries','Slow probing (0.5 s + 2 s every 50)'),
+            ('reachability_step','Sample spacing (mm)',1,50),
+            ('motion_stall_timeout','No-progress timeout (s)',1,60),
+            ('rinse_beaker_diameter','Rinse beaker diameter (mm)',10,250)])
+        layout.columns(bounds,limits,checks)
+        self.route_check=button('Check planned route · no motion',lambda:self.submit('check_route'),True)
+        bounds.addLayout(layout.line(self.route_check,button('Workspace explorer…',self.open_workspace_explorer)))
+        bounds.addWidget(self.note('Application bounds are optional. Controller checks sample reachable poses and cannot detect obstacles. Disabling checks reduces protection.'))
+        mapped=layout.section(tabs,'Workspace map')
         self.map_feedback=self.note('No controller workspace map applied.')
-        bounds.addWidget(self.map_feedback)
-        mapped=QHBoxLayout(); self.fit_rack_button=button('Fit rack within mapped workspace…',self.preview_rack_fit)
+        mapped.addWidget(self.map_feedback)
+        self.fit_rack_button=button('Fit rack within map…',self.preview_rack_fit)
         self.clear_map_button=button('Remove saved map',self.clear_workspace_map)
-        mapped.addWidget(self.fit_rack_button); mapped.addWidget(self.clear_map_button); bounds.addLayout(mapped)
-        self.route_check=button('Check planned route · no movement',lambda:self.submit('check_route')); bounds.addWidget(self.route_check)
-        bounds.addWidget(button('Workspace explorer…',self.open_workspace_explorer))
-        bounds.addWidget(self.note('Connected/homed Hardware robot required. Asks DobotLink CheckPoseLimit about XYZ/R at station heights, Travel Z and sampled straight transfers. This detects supported controller limits, not obstacles or full collision clearance. Unsupported firmware blocks this check; disabling it explicitly leaves optional application bounds, alarm monitoring and the progress watchdog. A passed check applies only to that settings snapshot.'))
-        bounds.addStretch()
-        cell=self.settings_tab('Cell & carrier'); row=QHBoxLayout()
-        row.addWidget(self.settings_group('Beaker & cap (mm)', [('beaker_diameter','Body diameter'),('beaker_height','Beaker height'),('rim_diameter','Measured rim diameter'),('cap_clearance','Diametral clearance'),('cap_wall','Skirt wall'),('cap_thickness','Plate thickness'),('skirt_depth','Skirt depth'),('re_hole','RE opening'),('ce_hole','CE opening'),('port_offset','RE/CE offset')]))
-        row.addWidget(self.settings_group('Carrier & guide (mm)', [('rod_diameter','Rod diameter'),('rod_length','Rod length'),('shoulder_diameter','Shoulder diameter'),('tip_below_shoulder','Tip below shoulder'),('immersion','Target immersion'),('we_clearance','WE clearance'),('funnel_diameter','Guide mouth')]))
-        cell.addLayout(row); self.sketch=CapSketch(self.s); cell.addWidget(self.sketch)
-        ca=QHBoxLayout(); ca.addWidget(button('Update sketch',self.update_sketch)); ca.addWidget(button('Export STL + OpenSCAD…',self.export_cap,True)); ca.addStretch(); cell.addLayout(ca)
-        cell.addWidget(self.note('Nominal 100 mL beaker: Ø50 × 70 mm. Measure its rim before printing. The cap is vented; RE/CE collars, dry contacts and custom gripper remain separate parts.'))
-        rack,self.rack_feedback,self.rack_diagram,self.rack_scroll=self.calibration_tab('Rack design',RackDiagram)
-        design=QGroupBox('Rack construction'); rf=QFormLayout(design)
-        self.combo_field(rf,'rack_design','Design',[('Legacy blind rod sockets','socket'),('Modular holder-supported lattice','lattice')]); rack.addWidget(design)
-        self.rack_export=button('Export rack printing files…',self.export_rack); rack.addWidget(self.rack_export)
-        self.lattice_preset=button('Use lattice and allow holder spacing',self.use_lattice,True); rack.addWidget(self.lattice_preset)
-        rack.addWidget(self.note('Uses batch slot range, columns, XY coordinates and rectangular/radial layout from Experiment and Robot calibration. Complete rows are exported. The spacing button only widens pitch/angle as needed; it commands no motion and clears readiness.'))
-        self.holder_group=self.settings_group('Pickup holder (mm)', [('holder_diameter','Grip body diameter',10,60),('holder_height','Grip body height',8,60),('holder_flange_diameter','Upper flange diameter',12,80),('holder_flange_thickness','Flange thickness',2,15),('holder_rod_depth','Rod socket depth',3,55),('holder_rod_clearance','Rod diametral clearance',.1,2),('holder_pad_diameter','Contact-pad recess diameter',2,30),('holder_pad_depth','Contact-pad recess depth',.2,8),('holder_wire_diameter','Wire passage diameter',.5,8),('holder_set_screw_diameter','Set-screw pilot diameter',1,6)])
-        rack.addWidget(self.holder_group)
-        self.lattice_group=self.settings_group('Top support and free-hanging rod (mm)', [('rack_holder_clearance','Holder recess clearance',.1,3),('rack_seat_depth','Holder locating depth',.5,10),('rack_deck_thickness','Top thickness',4,20),('rack_seat_wall','Seat outer wall',2,10),('rack_rib_width','Connecting rib width',4,20),('rack_hanging_length','Rod below holder bottom',5,200),('rack_tip_clearance','Tip clearance above bench',5,50),('rack_gripper_gap','Extra gap beyond flange',2,50)])
-        rack.addWidget(self.lattice_group)
-        self.module_group=self.settings_group('Reusable parts and printer', [('rack_module_slots','Maximum slots per top module',1,12),('rack_peg_diameter','Foot peg diameter (mm)',3,8),('rack_peg_clearance','Peg socket clearance (mm)',.1,1.5),('rack_peg_length','Peg insertion length (mm)',1,6),('rack_foot_base','Foot base thickness (mm)',2,10),('rack_foot_column_diameter','Foot column diameter (mm)',6,16),('rack_foot_mount_hole','Foot fixing hole (mm)',2,4),('rack_printer_width','Printer usable width (mm)',40,500),('rack_printer_depth','Printer usable depth (mm)',40,500)])
-        rack.addWidget(self.module_group)
-        rack.addWidget(self.note('Hanging length must cover the rod length (Cell & carrier) minus its insertion into the holder, plus any extra active-tip projection. Top modules, identical fork feet and pickup holders are separate STL files with quantities and assembly coordinates. Pegs are provisional removable push fits; secure each independent module to the bench. Reuse full modules when coordinates, holder dimensions and module size stay unchanged; changed partial modules may need reprinting. Print a fit trial first. Metal contact, wire and rod-retention screw are separate parts.'))
-        self.socket_group=self.settings_group('Legacy blind-socket rack (mm)', [('rack_socket_clearance','Socket diametral clearance',.1,3),('rack_socket_depth','Blind socket depth',1,200),('rack_post_height','Socket post height',2,250),('rack_socket_wall','Socket wall thickness',2,20),('rack_base_thickness','Base thickness',2,30),('rack_margin','Base edge margin',1,30)])
-        rack.addWidget(self.socket_group)
-        rack.addWidget(self.note('Changing the holder does not redesign the cell cap or electrical probe bracket. Confirm compatibility before printing. Physical seat height does not set robot gripping Z; teach Z after assembly.')); rack.addStretch()
+        mapped.addLayout(layout.line(button('Workspace explorer…',self.open_workspace_explorer),self.fit_rack_button,self.clear_map_button))
+        mapped.addWidget(self.note('Connect and home to scan. Maps are advisory. Verify the planned route again after adjusting the layout.'))
+
+        cell=self.settings_tab('Cell && carrier')
+        dimensions=QWidget()
+        dims=QVBoxLayout(dimensions)
+        dims.setContentsMargins(0,0,0,0)
+        dims.addWidget(layout.pairs(self,'Beaker && cap (mm)',[('beaker_diameter', 'Body diameter'), ('beaker_height', 'Beaker height'), ('rim_diameter', 'Measured rim diameter'), ('cap_clearance', 'Diametral clearance'), ('cap_wall', 'Skirt wall'), ('cap_thickness', 'Plate thickness'), ('skirt_depth', 'Skirt depth'), ('re_hole', 'RE opening'), ('ce_hole', 'CE opening'), ('port_offset', 'RE/CE offset')]))
+        dims.addWidget(layout.pairs(self,'Carrier && guide (mm)',[('rod_diameter', 'Rod diameter'), ('rod_length', 'Rod length'), ('shoulder_diameter', 'Shoulder diameter'), ('tip_below_shoulder', 'Tip below shoulder'), ('immersion', 'Target immersion'), ('we_clearance', 'WE clearance'), ('funnel_diameter', 'Guide mouth')]))
+        dims.addStretch()
+        self.sketch=CapSketch(self.s)
+        self.sketch.setMinimumWidth(280)
+        cap=QHBoxLayout()
+        cap.addWidget(dimensions,2)
+        cap.addWidget(self.sketch,1)
+        cell.addLayout(cap)
+        cell.addLayout(layout.line(button('Update sketch',self.update_sketch),button('Export STL + OpenSCAD…',self.export_cap,True)))
+        cell.addWidget(self.note('Nominal 100 mL beaker · Ø50 × 70 mm. Measure the rim before printing. The vented cap needs separate RE/CE collars and contacts.'))
+
+        tabs,self.rack_feedback,self.rack_diagram,panel=self.calibration_tab('Rack design',RackDiagram)
+        self.rack_sections=tabs
+        design=QFormLayout()
+        self.combo_field(design,'rack_design','Design',[('Blind sockets','socket'),('Modular lattice','lattice')])
+        self.rack_export=button('Export printing files…',self.export_rack,True)
+        self.lattice_preset=button('Use lattice && adjust spacing',self.use_lattice)
+        tools=QHBoxLayout()
+        tools.addLayout(design)
+        tools.addWidget(self.lattice_preset)
+        tools.addStretch()
+        tools.addWidget(self.rack_export)
+        panel.insertLayout(0,tools)
+        socket=layout.section(tabs,'Sockets')
+        holder=layout.section(tabs,'Pickup holder')
+        deck=layout.section(tabs,'Top support')
+        feet=layout.section(tabs,'Feet && printer')
+        guide=layout.section(tabs,'Assembly notes')
+        self.rack_scroll=tabs.widget(0)
+        self.socket_group=layout.pairs(self,'Legacy blind-socket rack (mm)', [('rack_socket_clearance','Socket diametral clearance',.1,3),('rack_socket_depth','Blind socket depth',1,200),('rack_post_height','Socket post height',2,250),('rack_socket_wall','Socket wall thickness',2,20),('rack_base_thickness','Base thickness',2,30),('rack_margin','Base edge margin',1,30)])
+        self.holder_group=layout.pairs(self,'Pickup holder (mm)', [('holder_diameter','Grip body diameter',10,60),('holder_height','Grip body height',8,60),('holder_flange_diameter','Upper flange diameter',12,80),('holder_flange_thickness','Flange thickness',2,15),('holder_rod_depth','Rod socket depth',3,55),('holder_rod_clearance','Rod diametral clearance',.1,2),('holder_pad_diameter','Contact-pad recess diameter',2,30),('holder_pad_depth','Contact-pad recess depth',.2,8),('holder_wire_diameter','Wire passage diameter',.5,8),('holder_set_screw_diameter','Set-screw pilot diameter',1,6)])
+        self.lattice_group=layout.pairs(self,'Top support and free-hanging rod (mm)', [('rack_holder_clearance','Holder recess clearance',.1,3),('rack_seat_depth','Holder locating depth',.5,10),('rack_deck_thickness','Top thickness',4,20),('rack_seat_wall','Seat outer wall',2,10),('rack_rib_width','Connecting rib width',4,20),('rack_hanging_length','Rod below holder bottom',5,200),('rack_tip_clearance','Tip clearance above bench',5,50),('rack_gripper_gap','Extra gap beyond flange',2,50)])
+        self.module_group=layout.pairs(self,'Reusable parts and printer', [('rack_module_slots','Maximum slots per top module',1,12),('rack_peg_diameter','Foot peg diameter (mm)',3,8),('rack_peg_clearance','Peg socket clearance (mm)',.1,1.5),('rack_peg_length','Peg insertion length (mm)',1,6),('rack_foot_base','Foot base thickness (mm)',2,10),('rack_foot_column_diameter','Foot column diameter (mm)',6,16),('rack_foot_mount_hole','Foot fixing hole (mm)',2,4),('rack_printer_width','Printer usable width (mm)',40,500),('rack_printer_depth','Printer usable depth (mm)',40,500)])
+        socket.addWidget(self.socket_group)
+        holder.addWidget(self.holder_group)
+        deck.addWidget(self.lattice_group)
+        feet.addWidget(self.module_group)
+        guide.addWidget(self.note('Rack coordinates and columns come from Robot calibration. Export includes complete rows through the last selected slot. Adjust spacing widens pitch or angle as needed and clears readiness without moving the robot.'))
+        guide.addWidget(self.note('Hanging length must include the rod below the holder and any extra tip projection. Teach the actual gripping Z after assembly. Check holder compatibility with the cell cap and probe bracket separately.'))
+        guide.addWidget(self.note('Print a fit trial first. Modular tops, feet and holders export separately. Secure each module to the bench. Reuse depends on matching dimensions and interfaces. Supply the contact, wire and retaining screw separately.'))
 
         qc=self.settings_tab('Quality checks')
-        qc.addWidget(self.settings_group('Pickup image · hardware only',[
-            ('camera_check','Compare after pickup and retrieval'),('pickup_reference','Successful pickup PNG'),
-            ('image_limit','Maximum mean grayscale difference (0–255)',0,255)]))
-        qc.addWidget(button('Select reference image',self.choose_reference))
-        qc.addWidget(self.note('Use a fixed head camera with the holder in the central third. Calibrate with known good and empty grips. A match does not prove retention.'))
-        qc.addWidget(self.settings_group('OCP screening · requires OCP first',[
-            ('ocp_check','Stop on unstable or out-of-range potential'),('ocp_min','Minimum (V)',-3,3),
-            ('ocp_max','Maximum (V)',-3,3),('ocp_span','Maximum final-third span (V)',.001,6,3)]))
-        qc.addWidget(self.note('Set limits for your chemistry. OCP is an indirect check and cannot establish electrical continuity. Failed checks stop the run without recovery movement.'))
-        qc.addWidget(button('Review unresolved electrode location',self.recover_location))
-        qc.addStretch()
+        pickup=self.settings_group('Pickup image · hardware only',[
+            ('camera_check','Compare pickup and retrieval'),('pickup_reference','Reference PNG'),
+            ('image_limit','Mean grayscale limit (0–255)',0,255)])
+        pickup.layout().addRow(button('Select reference image…',self.choose_reference))
+        pickup.layout().addRow(self.note('Frame the holder in the central third. Compare known good and empty grips. A match cannot prove retention.'))
+        ocp=self.settings_group('Potential screening · OCP first',[
+            ('ocp_check','Stop on unstable or out-of-range OCP'),('ocp_min','Minimum (V)',-3,3),
+            ('ocp_max','Maximum (V)',-3,3),('ocp_span','Final-third span limit (V)',.001,6,3)])
+        ocp.layout().addRow(self.note('Use chemistry-specific limits. OCP cannot establish electrical continuity.'))
+        layout.columns(qc,pickup,ocp)
+        qc.addLayout(layout.line(button('Review unresolved electrode location',self.recover_location)))
+        qc.addWidget(self.note('Failed checks stop the run without recovery movement.'))
+        for field in w.findChildren(QWidget):
+            if isinstance(field,(QSpinBox,QDoubleSpinBox)):
+                field.setFixedWidth(max(110,field.minimumSizeHint().width()))
+            elif isinstance(field,QLineEdit) and not isinstance(field.parentWidget(),(QSpinBox,QDoubleSpinBox)):
+                field.setMaximumWidth(290)
+            elif isinstance(field,QComboBox):
+                field.setMaximumWidth(max(145,field.sizeHint().width()))
+            elif isinstance(field,QPushButton):
+                field.setSizePolicy(QSizePolicy.Policy.Maximum,QSizePolicy.Policy.Fixed)
+            elif isinstance(field,QGroupBox) and isinstance(field.layout(),QFormLayout):
+                field.layout().setContentsMargins(14,20,14,10)
+                field.layout().setVerticalSpacing(4)
+                field.layout().setHorizontalSpacing(10)
 
     def choose_reference(self):
         path,_=QFileDialog.getOpenFileName(self,'Successful pickup image','','Images (*.png *.jpg)')
@@ -675,7 +779,7 @@ class Window(QMainWindow):
         self.update_diagnostic_labels()
         if fault:
             for label in (self.calibration_feedback,self.workspace_feedback):
-                label.setText('Robot check: '+fault); label.setStyleSheet('color: #b53636;')
+                label.setToolTip(fault); label.setText('Robot check: '+fault.splitlines()[0]); label.setStyleSheet('color: #b53636;')
         elif previous: self.update_calibration_feedback(invalidate=False)
         self.refresh_controls()
     def update_diagnostic_labels(self):
@@ -797,8 +901,11 @@ class Window(QMainWindow):
             self.fields[key].setEnabled(idle and not d.get('robot',False))
         self.fields['potentiostat_id'].setEnabled(idle and not d.get('potentiostat',False))
         radial=self.fields['rack_layout'].currentData()=='radial'
-        for key in ('rack_radius','rack_start_angle','rack_angle_step'): self.fields[key].setEnabled(idle and radial)
-        for key in ('rack_x','rack_y'): self.fields[key].setEnabled(idle and not radial)
+        for key in ('rack_radius','rack_start_angle','rack_angle_step','rack_x','rack_y'):
+            field=self.fields[key]
+            visible=radial if key not in ('rack_x','rack_y') else not radial
+            field.parentWidget().layout().setRowVisible(field,visible)
+            field.setEnabled(idle and visible)
         self.placement_export.setEnabled(idle); self.rack_export.setEnabled(idle)
         self.lattice_preset.setEnabled(idle)
         self.clear_plan_button.setEnabled(idle and bool(self.s.transfer_plan))
@@ -812,6 +919,12 @@ class Window(QMainWindow):
         self.route_check.setEnabled(can_check); self.manual_route_check.setEnabled(can_check)
         self.alarm_clear.setEnabled(idle and hardware and d.get('robot',False))
         lattice=self.fields['rack_design'].currentData()=='lattice'
+        switched=self.rack_sections.isTabVisible(0)==lattice
+        for index in range(4):
+            self.rack_sections.setTabVisible(index,lattice if index else not lattice)
+        if switched: self.rack_sections.setCurrentIndex(1 if lattice else 0)
+        if self.rack_sections.currentIndex()!=4:
+            self.rack_scroll=self.rack_sections.currentWidget()
         for group in (self.holder_group,self.lattice_group,self.module_group):
             group.setEnabled(idle and lattice); group.setVisible(lattice)
         self.socket_group.setEnabled(idle and not lattice); self.socket_group.setVisible(not lattice)
@@ -943,6 +1056,7 @@ class Window(QMainWindow):
         if hasattr(self,'preview'): self.update_preview()
         if hasattr(self,'setup_tabs'):
             self.sidebar.setFixedWidth(148 if self.width()<1230 else 195)
+            self.brand.setStyleSheet('font-size:21px' if self.width()<1230 else '')
             compact=self.width()<1380
             if compact!=getattr(self,'compact',False):
                 self.compact=compact

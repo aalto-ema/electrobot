@@ -35,11 +35,14 @@ assert not w.fields['calibrated'].isChecked()
 w.fields['continuous_motion'].setChecked(True)
 assert w.read_settings().route_simplification and w.read_settings().continuous_motion
 w.nav.setCurrentRow(2); w.settings_tabs.setCurrentIndex(2); app.processEvents()
-w.calibration_scroll.ensureWidgetVisible(w.fields['continuous_motion'].parentWidget()); app.processEvents()
+w.robot_sections.setCurrentIndex(1); app.processEvents()
+assert w.fields['continuous_motion'].isVisible()
 w.grab().save('cad/ui-transfer-options.png')
 w.resize(1120,760); app.processEvents()
-w.calibration_scroll.ensureWidgetVisible(w.fields['continuous_motion'].parentWidget()); app.processEvents()
+w.robot_sections.setCurrentIndex(1); app.processEvents()
+assert w.fields['continuous_motion'].isVisible()
 w.grab().save('cad/ui-transfer-options-compact.png')
+w.robot_sections.setCurrentIndex(0)
 w.resize(1440,960); w.calibration_scroll.verticalScrollBar().setValue(0); w.apply_settings(initial)
 
 w.fields['calibrated'].setChecked(True)
@@ -60,6 +63,11 @@ w.nav.setCurrentRow(2); w.settings_tabs.setCurrentIndex(2); app.processEvents()
 w.grab().save('cad/ui-screening-32.png')
 w.resize(1120,760); app.processEvents(); w.grab().save('cad/ui-screening-32-compact.png')
 w.settings_tabs.setCurrentIndex(3); app.processEvents(); w.grab().save('cad/ui-workspace-optional.png')
+for axis in ('x','y','z','radius'):
+    low,high=[w.fields[f'workspace_{axis}_{end}'] for end in ('min','max')]
+    assert low.isVisible() and low.y()==high.y() and low.x()<high.x()
+    assert low.width()<w.workspace_scroll.width()/4
+assert w.workspace_scroll.horizontalScrollBar().maximum()==0
 w.resize(1440,960); w.apply_settings(initial)
 
 for i in range(3):
@@ -147,6 +155,7 @@ with tempfile.TemporaryDirectory() as d:
     with patch.object(module.QFileDialog,'getExistingDirectory',return_value=d): w.export_rack()
     assert Path(d,'electrode_rack.stl').exists() and Path(d,'rack_manifest.json').exists()
     w.settings_tabs.setCurrentIndex(5); w.use_lattice(); app.processEvents()
+    assert w.rack_sections.currentWidget().isAncestorOf(w.fields['holder_diameter'])
     assert w.read_settings().rack_design=='lattice' and w.holder_group.isEnabled() and not w.socket_group.isEnabled()
     assert not any('Rack slots need' in m for _,m in w.validation_issues)
     before=w.fields['holder_diameter'].value(); w.fields['holder_diameter'].setValue(before+2)
@@ -168,6 +177,7 @@ with tempfile.TemporaryDirectory() as d:
     with patch.object(module,'ROOT',profile): w.save()
     w.fields['holder_diameter'].setValue(18)
     with patch.object(module.QFileDialog,'getOpenFileName',return_value=(str(profile/'settings.json'),'JSON')): w.load()
+    assert w.rack_sections.currentWidget().isAncestorOf(w.fields['holder_diameter'])
     assert w.read_settings().rack_design=='lattice' and w.fields['holder_diameter'].value()==before+2
     with patch.object(module.QFileDialog,'getOpenFileName',return_value=(str(path),'JSON')): w.load()
     w.fields['rack_layout'].setCurrentIndex(0); w.nav.setCurrentRow(0)

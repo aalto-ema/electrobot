@@ -14,6 +14,10 @@ The preferred new setup is four eight-seat modules with a common rack and cell s
 
 Custom Home XYZ/R is available in Calibration. The installed DobotKit accepts an endpoint for its home routine. Firmware sweep, actual endpoint behaviour, side extraction, fixture clearance and electrical contact remain unverified on the physical robot. No automatic recovery movement was added.
 
+**Layout review before drilling.** From (200, 0, 0, 0), the 32-seat preset's planned route reaches 417.4 mm XY radius, beyond the [published 340 mm maximum](https://jp.dobot-robots.com/products/education/magician-lite.html). One offline candidate reached 323.2 mm for one, two or four modules. In plate mm use base (0, 0, 90°), assumed 185 × 170 mm footprint, racks (−103, −190, 0°), (103, −190, 0°), (−205, 0, 270°), (205, 0, 270°), and 110 mm station envelopes about WE (272, −155) and rinse (−272, −155). No profile change or controller check. Verify inner reach, heights, tool rotation, clearances and all routes before fixing locations.
+
+The cap's WE axis is 9 mm off centre. The app centres its footprint on the tool target. Allow for the offset in the envelope and index the assembled cap angle on replacement. The exported spacers only set height. Separate locating fixtures for the cell and beaker are proposed pending glass measurements.
+
 ## 2026-12-12 rectangular rack prototype
 
 The [eight-place rack](../cad/rectangular-rack/README.md) uses the fixed-contact holder, two bolted end frames, 40 mm pitch and outward rod slots. The user specified 11 cm overall and confirmed the terminal is included. The 20 mm exposed terminal is still an estimate. Measure flange-to-tip drop before selecting 80 mm frames (up to 76 mm drop) or 100 mm frames (up to 96 mm) for 10 mm of clearance. Both heights use the same deck.

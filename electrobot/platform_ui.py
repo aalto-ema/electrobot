@@ -103,6 +103,20 @@ class Plan(QWidget):
                 circ(x,y,R.width()/2,white,stroke,weight)
                 circ(x,y,R.width()*.4,'#c7e9fd' if name=='Rinse' else '#f7e8ce',stroke)
                 txt(x,y+4,name,12,ink,True)
+        if s.review:
+            path=s.review['route']
+            def point(pose):
+                x,y=geo.plate(s.p,*pose[:2])
+                return X(x),Y(y)
+            seen=set()
+            for (_,a),(_,b) in zip(path,path[1:]):
+                if a[:2]!=b[:2] and (a[:2],b[:2]) not in seen:
+                    seg(*point(a),*point(b),'#596da6',1.25,True)
+                    seen.add((a[:2],b[:2]))
+            if s.review['warning']:
+                j,_,bad=s.review['warning']
+                seg(*point(path[max(j-1,0)][1]),*point(path[j][1]),'#af352c',3)
+                circ(*point(bad),6,'#af352c',white)
         txt(15,floor+21,'SIDE VIEW    /    Physical heights above bench',13,muted,True,False)
         h=s.height_mm()
         base=hh-30
@@ -141,12 +155,19 @@ class PlatformEditor(QWidget):
         super().__init__()
         self.window=window
         self.p={}
+        self.review=None
         root=QVBoxLayout(self)
         header=QHBoxLayout()
         root.addLayout(header)
         self.capacity=label('',15,ink,True)
         header.addWidget(self.capacity)
         header.addStretch()
+        guide=QPushButton('Setup guide…')
+        guide.clicked.connect(window.commission)
+        header.addWidget(guide)
+        all_seats=QPushButton('Check all seats')
+        all_seats.clicked.connect(lambda:window.submit('check_layout',True))
+        header.addWidget(all_seats)
         self.toggle=QPushButton()
         self.toggle.clicked.connect(self.switch)
         header.addWidget(self.toggle)
@@ -257,7 +278,7 @@ class PlatformEditor(QWidget):
     def resize_rack(self,i):
         modules=self.p['modules'][:i+1]
         while len(modules)<=i:
-            modules.append([*geo.DEFAULTS[len(modules)],0])
+            modules.append([*geo.DEFAULTS[len(modules)],90 if len(modules) in (2,3) else 0])
         self.change('modules',modules)
         self.reload()
 
@@ -359,6 +380,10 @@ class PlatformEditor(QWidget):
             blocked=any(shape.distance(path)<=13 for key,shape in shapes.items() if key!=name[-1])
             if blocked: self.bad.add(name)
             self.paths.setdefault(name,[]).append((QPointF(*geo.plate(self.p,*pose[:2])),QPointF(*geo.plate(self.p,*end)),blocked))
+        if self.review and not issues:
+            self.report.setText(self.review['message'])
+            self.plan.update()
+            return
         self.report.setStyleSheet('color:'+ (amber if issues else muted))
         self.report.setText(issues[0][1] if issues else 'Nominal slot exits clear. Verify controller reach, cables, gripper and station clearance in Calibration.')
         self.plan.update()

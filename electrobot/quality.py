@@ -23,15 +23,21 @@ class FrameBuffer:
         raise RuntimeError('No fresh camera frame for pickup verification')
 
 
-def score(image,reference):
+def suggest_limit(good,empty):
+    if good and empty and max(good)<min(empty):
+        middle=round((max(good)+min(empty))/2,2)
+        if max(good)<=middle<min(empty):return middle
+
+def score(image,reference,roi=None):
     from PySide6.QtGui import QImage
     import numpy as np
     def crop(frame):
         if frame.isNull(): raise ValueError('Missing reference image')
-        rect=frame.copy(frame.width()//3,frame.height()//3,frame.width()//3,frame.height()//3)
+        x,y,w,h=roi or [1/3]*4
+        rect=frame.copy(int(x*frame.width()),int(y*frame.height()),max(1,int(w*frame.width())),max(1,int(h*frame.height())))
         gray=rect.scaled(96,96).convertToFormat(QImage.Format.Format_Grayscale8)
         return np.frombuffer(gray.constBits(),dtype=np.uint8).astype(float)
-    return float(np.abs(crop(image)-crop(QImage(reference))).mean())
+    return float(np.abs(crop(image)-crop(reference if isinstance(reference,QImage) else QImage(reference))).mean())
 
 
 def check_ocp(values,s):

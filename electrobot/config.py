@@ -20,12 +20,16 @@ class Settings:
     transfer_plan: dict = field(default_factory=dict)
     mode: str = 'simulation'
     camera_check: bool = False
+    roi: list = field(default_factory=list)
+    record_images: bool = False
     pickup_reference: str = ''
     image_limit: float = 15.0
     ocp_check: bool = False
     ocp_min: float = -1.0
     ocp_max: float = 1.0
     ocp_span: float = .05
+    samples: dict = field(default_factory=dict)
+    order: list = field(default_factory=list)
     sequence: list = field(default_factory=list)
     technique: str = 'CV'
     duration_s: float = 10.0
@@ -149,6 +153,9 @@ class Settings:
     robot_port: str = 'auto'
     reference_label: str = 'Ag/AgCl (confirm electrolyte)'
 
+    def slots(self):
+        return list(self.order) if self.order else list(range(self.first_electrode,self.first_electrode+self.electrodes))
+
     def home_target(self):
         target=(self.home_x,self.home_y,self.home_z,self.home_r)
         if any(type(x) not in (int,float) or not math.isfinite(x) or abs(x)>400 for x in target) or abs(self.home_r)>90:
@@ -156,6 +163,16 @@ class Settings:
         return target
 
     def validate(self):
+
+        if not isinstance(self.roi,list) or self.roi and (len(self.roi)!=4 or
+            any(type(v) not in (int,float) or not 0<=v<=1 for v in self.roi) or min(self.roi[2:])<=0 or
+            self.roi[0]+self.roi[2]>1.000001 or self.roi[1]+self.roi[3]>1.000001):
+            raise ValueError('Check camera comparison region')
+        if not 0<=self.image_limit<=255: raise ValueError('Image limit must be within 0–255')
+        from .sample_data import validate_samples
+        validate_samples(self)
+        if type(self.first_electrode)!=int or type(self.electrodes)!=int or not 1<=self.electrodes<=100:
+            raise ValueError('Invalid batch size')
         self.home_target()
         if not isinstance(self.platform,dict):
             raise ValueError('Invalid platform profile')
@@ -163,25 +180,27 @@ class Settings:
             from .platform_geometry import validate
             validate(self)
         if not isinstance(self.sequence,list) or len(self.sequence)>100 or any(
-                not isinstance(row,dict) or row.get('method') not in ('CV','OCP','LSV','CA') for row in self.sequence):
+                not isinstance(row,dict) or type(row.get('enabled',True)) is not bool or
+                not isinstance(row.get('slots','*'),str) or row.get('method') not in ('CV','OCP','LSV','CA') for row in self.sequence):
             raise ValueError('Invalid protocol sequence')
         if self.technique!='CV': raise ValueError('Select techniques in the protocol editor')
         from .layout_planner import validate_plan
         validate_plan(self.transfer_plan)
-        if self.rack_design not in ('socket','lattice'): raise ValueError('Unknown rack design')
-        if self.rack_layout not in ('rectangular','radial'): raise ValueError('Rack layout must be rectangular or radial')
-        for key in ('rack_radius','rack_angle_step','rack_socket_clearance','rack_socket_depth','rack_post_height','rack_socket_wall','rack_base_thickness','rack_margin','rinse_beaker_diameter'):
-            if not math.isfinite(getattr(self,key)) or getattr(self,key)<=0: raise ValueError(f'{key} must be finite and positive')
-        if self.rack_design=='socket':
-            if self.rack_socket_depth>=self.rack_post_height: raise ValueError('Socket depth must be below post height to leave a floor')
-            if self.rack_socket_depth<=self.tip_below_shoulder: raise ValueError('Rack socket must be deeper than the tip below shoulder to keep the active tip off the floor')
-        else: self.validate_lattice()
-        if self.rack_socket_wall<2 or self.rack_base_thickness<2: raise ValueError('Rack wall and base must be at least 2 mm')
-        if self.rack_layout=='radial' and (self.rack_columns-1)*self.rack_angle_step>=360:
-            raise ValueError('Radial row must span less than 360 degrees')
+        if not self.platform:
+            if self.rack_design not in ('socket','lattice'): raise ValueError('Unknown rack design')
+            if self.rack_layout not in ('rectangular','radial'): raise ValueError('Rack layout must be rectangular or radial')
+            for key in ('rack_radius','rack_angle_step','rack_socket_clearance','rack_socket_depth','rack_post_height','rack_socket_wall','rack_base_thickness','rack_margin','rinse_beaker_diameter'):
+                if not math.isfinite(getattr(self,key)) or getattr(self,key)<=0: raise ValueError(f'{key} must be finite and positive')
+            if self.rack_design=='socket':
+                if self.rack_socket_depth>=self.rack_post_height: raise ValueError('Socket depth must be below post height to leave a floor')
+                if self.rack_socket_depth<=self.tip_below_shoulder: raise ValueError('Rack socket must be deeper than the tip below shoulder to keep the active tip off the floor')
+            else: self.validate_lattice()
+            if self.rack_socket_wall<2 or self.rack_base_thickness<2: raise ValueError('Rack wall and base must be at least 2 mm')
+            if self.rack_layout=='radial' and (self.rack_columns-1)*self.rack_angle_step>=360:
+                raise ValueError('Radial row must span less than 360 degrees')
         if self.mode not in ('simulation','hardware'):
             raise ValueError('Mode must be simulation or hardware')
-        if not 1 <= self.first_electrode <= 100 or self.first_electrode+self.electrodes-1 > 100:
+        if not 1 <= self.first_electrode <= 100 or max(self.slots()) > 100:
             raise ValueError('Rack slot range must be within 1–100')
         if not 1 <= self.robot_ws_port <= 65535 or self.power_frequency not in (50,60):
             raise ValueError('Invalid DobotLink port or mains frequency')
@@ -218,6 +237,8 @@ class Settings:
                     'cap_wall','cap_thickness','skirt_depth','we_clearance','funnel_diameter',
                     're_hole','ce_hole','port_offset','rack_pitch','scan_rate','step_v',
                     'current_range_ua','simulation_speed'):
+            if self.platform and key not in ('scan_rate','step_v','current_range_ua','simulation_speed'):
+                continue
             if getattr(self,key) <= 0:
                 raise ValueError(f'{key} must be positive')
         if self.rinse_dwell < 0 or self.settle < 0:
@@ -234,26 +255,27 @@ class Settings:
             raise ValueError('Select one of the EmStat4S LR current ranges')
         if self.safe_z <= max(self.rack_z,self.cell_z,self.rinse_z):
             raise ValueError('Travel Z must be above all approach positions')
-        if self.rack_pitch <= self.shoulder_diameter + 4:
-            raise ValueError('Rack pitch needs at least 4 mm beyond shoulder diameter')
-        if self.tip_below_shoulder >= self.rod_length:
-            raise ValueError('Carrier needs a gripping section above its shoulder')
-        if self.tip_below_shoulder-self.cap_thickness >= self.beaker_height-5:
-            raise ValueError('Electrode tip would approach the beaker bottom')
-        if self.immersion >= self.tip_below_shoulder-self.cap_thickness:
-            raise ValueError('Immersion exceeds available length below cap')
-        if self.rim_diameter < self.beaker_diameter:
-            raise ValueError('Rim diameter cannot be smaller than beaker body')
-        bore = self.rod_diameter+self.we_clearance
-        if not bore < self.funnel_diameter < self.shoulder_diameter:
-            raise ValueError('Require WE bore < funnel mouth < carrier shoulder')
-        if self.cap_thickness < 3:
-            raise ValueError('Cap must be at least 3 mm thick for the 2 mm lead-in')
-        for hole in (self.re_hole,self.ce_hole):
-            if self.port_offset-hole/2-self.funnel_diameter/2 < 2:
-                raise ValueError('Electrode ports need at least 2 mm separation')
-            if self.port_offset+hole/2 > self.beaker_diameter/2-3:
-                raise ValueError('RE/CE opening is too close to the beaker wall')
+        if not self.platform:
+            if self.rack_pitch <= self.shoulder_diameter + 4:
+                raise ValueError('Rack pitch needs at least 4 mm beyond shoulder diameter')
+            if self.tip_below_shoulder >= self.rod_length:
+                raise ValueError('Carrier needs a gripping section above its shoulder')
+            if self.tip_below_shoulder-self.cap_thickness >= self.beaker_height-5:
+                raise ValueError('Electrode tip would approach the beaker bottom')
+            if self.immersion >= self.tip_below_shoulder-self.cap_thickness:
+                raise ValueError('Immersion exceeds available length below cap')
+            if self.rim_diameter < self.beaker_diameter:
+                raise ValueError('Rim diameter cannot be smaller than beaker body')
+            bore = self.rod_diameter+self.we_clearance
+            if not bore < self.funnel_diameter < self.shoulder_diameter:
+                raise ValueError('Require WE bore < funnel mouth < carrier shoulder')
+            if self.cap_thickness < 3:
+                raise ValueError('Cap must be at least 3 mm thick for the 2 mm lead-in')
+            for hole in (self.re_hole,self.ce_hole):
+                if self.port_offset-hole/2-self.funnel_diameter/2 < 2:
+                    raise ValueError('Electrode ports need at least 2 mm separation')
+                if self.port_offset+hole/2 > self.beaker_diameter/2-3:
+                    raise ValueError('RE/CE opening is too close to the beaker wall')
         if self.camera_index < -1 or self.camera_index > 20:
             raise ValueError('Camera index must be -1 (auto) or 0–20')
         if len(self.potential_points()) > 200000:
@@ -319,7 +341,7 @@ class Settings:
     def visits(self,initial,check=lambda:None):
         """Compile explicit approaches and departures, separated by a handling barrier."""
         current=tuple(initial)
-        for index in range(self.first_electrode,self.first_electrode+self.electrodes):
+        for index in self.slots():
             rack=(*self.rack_pose(index),self.tool_r)
             cell=(self.cell_x,self.cell_y,self.cell_z,self.tool_r)
             rinse=(self.rinse_x,self.rinse_y,self.rinse_z,self.tool_r)
@@ -374,7 +396,7 @@ class Settings:
             return [self.rack_pose(i+1) for i in range(len(self.platform['modules'])*8)]
         # Complete rows through the last selected slot; inactive slots remain
         # available for future batches and match the diagrams.
-        last=self.first_electrode+self.electrodes-1
+        last=max(self.slots())
         count=min(100,((last+self.rack_columns-1)//self.rack_columns)*self.rack_columns)
         return [self.rack_pose(i) for i in range(1,count+1)]
 
@@ -399,7 +421,7 @@ class Settings:
             from .layout_planner import signature
             if self.transfer_plan.get('signature')!=signature(self):
                 issues.append(((), 'Transfer plan is out of date. Find a working layout again or explicitly remove the plan.'))
-            elif self.first_electrode+self.electrodes-1>self.transfer_plan.get('slot_count',0):
+            elif max(self.slots())>self.transfer_plan.get('slot_count',0):
                 issues.append((('electrodes','first_electrode'), 'Selected electrodes extend beyond the planned rack. Find a working layout again.'))
         def add(keys,message): issues.append((keys,message))
         if self.platform:
@@ -425,7 +447,7 @@ class Settings:
                 add(('rack_layout','rack_columns','rack_pitch','rack_radius','rack_angle_step','rack_socket_wall','shoulder_diameter','holder_diameter','holder_flange_diameter','rack_gripper_gap'),f'Rack slots need at least {separation:g} mm separation for carriers and the selected rack design.')
                 break
         if not self.workspace_enabled: return issues
-        slots=range(self.first_electrode,min(101,self.first_electrode+self.electrodes))
+        slots=self.slots()
         rack_keys=('rack_radius','rack_start_angle','rack_angle_step') if self.rack_layout=='radial' else ('rack_x','rack_y')
         stations=[(f'Rack slot {i}',self.rack_pose(i),(*rack_keys,'rack_z','rack_pitch','rack_columns','first_electrode','electrodes')) for i in slots]
         stations.extend((('Cell',(self.cell_x,self.cell_y,self.cell_z),('cell_x','cell_y','cell_z')),('Rinse',(self.rinse_x,self.rinse_y,self.rinse_z),('rinse_x','rinse_y','rinse_z'))))
@@ -443,7 +465,7 @@ class Settings:
     def screening_preset(self):
         """Provisional 32-slot layout; preserve devices, protocol and manufacturing settings."""
         from dataclasses import replace
-        return replace(self,platform={},transfer_plan={},run_name='32-electrode screening',first_electrode=1,electrodes=32,
+        return replace(self,platform={},transfer_plan={},run_name='32-electrode screening',order=[],samples={},first_electrode=1,electrodes=32,
             rack_layout='radial',rack_columns=16,rack_radius=210.0,rack_start_angle=-75.0,
             rack_angle_step=10.0,rack_pitch=40.0,rack_z=0.0,safe_z=40.0,
             cell_x=140.0,cell_y=-70.0,cell_z=0.0,
@@ -453,17 +475,18 @@ class Settings:
     def validate_batch(self,rehearsal=False):
         self.validate()
         from .protocols import methods
-        for slot in range(self.first_electrode,self.first_electrode+self.electrodes):
+        for slot in self.slots():
             if rehearsal: break
             steps=list(methods(self,slot))
+            for step in steps: step.potential_points()
             if self.ocp_check and (steps[0].technique!='OCP' or self.ocp_min>=self.ocp_max or self.ocp_span<=0):
                 raise ValueError('OCP QC requires a leading OCP step and ordered QC limits')
-            if self.camera_check and self.mode=='hardware' and not self.pickup_reference:
-                raise ValueError('Select a successful pickup reference in Quality checks')
+        if self.camera_check and self.mode=='hardware' and not self.pickup_reference:
+            raise ValueError('Select a successful pickup reference in Quality checks')
         if self.mode=='hardware':
             if not self.calibrated or not self.fixture_verified:
                 raise ValueError('Mark calibration and gripper/contact fixture as verified in Settings before a hardware batch')
-            poses=[self.rack_pose(i) for i in range(self.first_electrode,self.first_electrode+self.electrodes)]
+            poses=[self.rack_pose(i) for i in self.slots()]
             poses.extend(((self.cell_x,self.cell_y,self.cell_z),(self.rinse_x,self.rinse_y,self.rinse_z)))
             for pose in poses:
                 self.validate_pose(pose); self.validate_pose((pose[0],pose[1],self.safe_z,self.tool_r))

@@ -41,8 +41,9 @@ class PlatformTests(unittest.TestCase):
             self.assertAlmostEqual(math.dist(out,unseat),40)
             self.assertEqual(high[2],s.safe_z)
             self.assertEqual(high[:2],out[:2])
-            self.assertAlmostEqual(out[0]-unseat[0],40 if (i-1)%8<4 else -40)
-            self.assertAlmostEqual(out[1],unseat[1])
+            axis=0 if i<=16 else 1
+            self.assertAlmostEqual(out[axis]-unseat[axis],40 if (i-1)%8<4 else -40)
+            self.assertAlmostEqual(out[1-axis],unseat[1-axis])
         s.platform['modules'][0][2]=90
         self.assertAlmostEqual(s.pickup_steps(1)[1][1][1]-s.rack_pose(1)[1],40)
 
@@ -60,14 +61,14 @@ class PlatformTests(unittest.TestCase):
     def test_invalid_fixtures_and_legacy_plan(self):
         s=self.s
         for changes in (dict(drop=100),dict(frame=80),dict(exit=10),dict(lift=5),
-                        dict(base=[0,0,90]),dict(modules=[])):
+                        dict(base=[205,0,90]),dict(modules=[])):
             with self.assertRaises(ValueError):
                 replace(s,platform=dict(s.platform,**changes)).validate()
         with self.assertRaisesRegex(ValueError,'Travel Z'):
             replace(s,safe_z=20).validate()
         with self.assertRaises(ValueError):
             geo.preset(replace(s,transfer_plan={'test':1}))
-        s.platform['modules'][2][1]=12
+        s.platform['modules'][2][0]=-158
         with self.assertRaisesRegex(ValueError,'exit blocked'): s.validate()
 
     def test_simulation_matches_route_for_entire_rack(self):

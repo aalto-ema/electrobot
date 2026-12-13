@@ -43,7 +43,7 @@ class Plot(QWidget):
             p.setPen(QColor('#728191')); p.drawText(QRectF(0,y-9,55,18),Qt.AlignmentFlag.AlignRight,f'{imax-k*imax/2:.3g}')
             x=r.left()+k*r.width()/4
             p.drawText(QRectF(x-30,r.bottom()+8,60,20),Qt.AlignmentFlag.AlignCenter,f'{lo+k*(hi-lo)/4:.2f}')
-        p.drawText(12,20,self.technique+' · '+('Potential (V)' if self.technique=='OCP' else 'Current (µA)') + (' · synthetic' if self.synthetic else ' · measured')); p.drawText(int(r.center().x()-45),self.height()-7,'Time (s)' if self.technique in ('CA','OCP') else 'Potential (V)')
+        p.drawText(12,20,self.technique+' · '+('Potential (V)' if self.technique=='OCP' else getattr(self,'units','Current (µA)')) + (' · synthetic' if self.synthetic else ' · measured')); p.drawText(int(r.center().x()-45),self.height()-7,'Time (s)' if self.technique in ('CA','OCP') else 'Potential (V)')
         for index,values in self.data.items():
             if self.selected is not None and index!=self.selected: continue
             path=QPainterPath()
@@ -108,8 +108,10 @@ QWidget#sidebar { background:#142f3d; }
 #sidebar QLabel { background:transparent; color:#b0c6d1; }
 #brand { font-size:29px; font-weight:700; color:white; }
 #navsub { font-size:10px; line-height:150%; }
-QListWidget { background:transparent; border:none; outline:none; color:#b8ced8; }
-QListWidget::item { padding:15px 10px; margin:3px 0; border-radius:7px; }
+QListWidget { background:white; color:#214557; }
+#sidebar QListWidget { background:transparent; border:none; outline:none; color:#b8ced8; }
+QListWidget::item { padding:8px; }
+#sidebar QListWidget::item { padding:15px 10px; margin:3px 0; border-radius:7px; }
 QListWidget::item:selected { background:#265060; color:white; }
 #heading { font-size:26px; font-weight:650; }
 #badge { color:#087c70; background:#ddf1eb; border-radius:12px; padding:8px 13px; font-size:11px; font-weight:700; }

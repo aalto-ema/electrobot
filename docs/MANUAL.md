@@ -2,7 +2,7 @@
 
 [Printable PDF](Electrobot-manual.pdf) · [First run](FIRST_RUN.md) · [Rack setup](RACK_SETUP.md) · [Three-slot simulation](../profiles/three-slot-methods-simulation.json)
 
-13 December 2026 · Application revision bd1d126. The examples use synthetic data.
+13 December 2026 · Workflow edition. The examples use synthetic data.
 
 <a id="p1"></a>
 
@@ -38,6 +38,15 @@ Use this manual at the bench or alongside the simulator. Use the contents to jum
 27. [Cap and socket fields](#p27)
 28. [Holder and lattice fields](#p28)
 29. [Platform and dialog limits](#p29)
+30. [Save reusable profiles](#p30)
+31. [Commission the platform](#p31)
+32. [Prepare a custom queue](#p32)
+33. [Review method assignments](#p33)
+34. [Calibrate images in the app](#p34)
+35. [Prepare remaining samples](#p35)
+36. [Compare screening results](#p36)
+37. [Map peaks and fit a sweep](#p37)
+38. [Measure throughput](#p38)
 
 ### First session  /  about five minutes in Simulation
 
@@ -118,7 +127,7 @@ Start with profiles/A1-simulation.json in Simulation. A working electrode (WE) m
 
 ### 1    Name the batch and choose slots
 
-Under **Batch**, set **Run name** to A1 trial. Set **First rack slot**, **Electrodes** and **CV cycles** to 1. First rack slot is an absolute position. Electrodes is a count. On narrow screens use the Batch, CV and Rinse tabs. Drag the lower dividers to resize the plot and camera.
+Under **Batch**, set **Run name** to A1 trial. Set **First rack slot**, **Electrodes** and **CV cycles** to 1. First rack slot is an absolute position. Electrodes is a count. Use Devices… for simulator connections. Narrow screens have Batch, CV and Rinse tabs. Drag the lower dividers to resize the plot and camera.
 
 ### 2    Set cyclic voltammetry (CV)
 
@@ -161,7 +170,7 @@ A 100 mm frame gives a 106 mm seat. A 76 mm flange-to-tip drop leaves 30 mm belo
 
 ### 4    Check before printing
 
-Set the intended batch. Click **Check layout from Home**. This tests the model from Home. Print **Export placement PDF…** tiles at 100% and check the 50 mm line. **Export rack print package…** creates a manifest and assembly instructions. Use the frame and spacer quantities listed there.
+Set the intended batch. Check all seats and the queue from Home (page 31). Print **Export placement PDF…** tiles at 100% and check the 50 mm line. **Export rack print package…** creates a manifest and assembly instructions. Use the frame and spacer quantities listed there.
 
 [Open the rack guide for layouts and the separate three-rack example](RACK_SETUP.md)
 
@@ -293,7 +302,7 @@ The fixed range is in µA. For example, 0.1 µA is 100 nA. Select a range that c
 
 ### 3    Add methods and select slots
 
-In **Experiment → Protocol** click **+ CV**, **+ OCP**, **+ LSV** or **+ CA**. Enter * for the whole queue or comma-separated absolute numbers such as 1,3. Use 9 for B1. Do not enter ranges or rack letters. Every selected electrode needs at least one matching step. Use at most 100 rows.
+In **Experiment → Protocol** click **+ CV**, **+ OCP**, **+ LSV** or **+ CA**. Enter * for the whole queue or comma-separated absolute numbers such as 1,3. Use 9 for B1. See page 33 for # positions and @ groups. Every selected electrode needs at least one matching step. Use at most 100 rows.
 
 ### 4    Check the estimate and save
 
@@ -336,7 +345,7 @@ Click **Start batch**. In the run folder, A1 and A3 each have OCP, CV and LSV fi
 For B1–B3 first load a two-rack layout, rebuild the sequence, select first slot 9 and count 3, then change LSV to 9,11 and CA to 10. The wildcard rows still apply to all three. Check the estimate before starting.
 
 > **A subtle selection error**
-> If you forget to renumber the specific rows, the two wildcard rows still match. The run can proceed with only OCP and CV. An estimate of 78 s instead of 94 s exposes this mistake.
+> If you forget to renumber the specific rows, the two wildcard rows still match. You will be asked about the unused rows. Continuing runs only OCP and CV. An estimate of 78 s instead of 94 s exposes this mistake.
 
 <a id="p10"></a>
 
@@ -398,7 +407,7 @@ Click **Snapshot** and choose a PNG name. The initial suggestion is runs/camera.
 
 ### 5    Frame the comparison area
 
-Keep the gripped feature near the centre of the image with stable camera position, exposure and lighting. The green rectangle belongs to this test target. The app compares the middle third in both dimensions, about one ninth of the total area. Keep the useful feature visible against both backgrounds.
+Keep the gripped feature near the centre of the image with stable camera position, exposure and lighting. The green rectangle belongs to this test target. By default, the app compares the middle third in both dimensions. See page 34 to change it. Keep the useful feature visible against both backgrounds.
 
 | Symptom | Next check |
 | --- | --- |
@@ -469,7 +478,7 @@ Click **Refresh** to rebuild the local index. Choose **Three-slot methods** with
 
 ### 2    Enter the area and analyse
 
-For a 3 mm disc, area = π × (0.15 cm)² = **0.07069 cm²**. Enter this in **Area (cm²)** and click **Analyse**. Leave it **Unset** to omit current density. Changing the run or area clears the table. Analyse again. One area applies to every row.
+For a 3 mm disc, area = π × (0.15 cm)² = **0.07069 cm²**. Enter this in **Area (cm²)** and click **Analyse**. **Sample** uses each stored area if available. A positive override applies to every row. Analyse after edits.
 
 ### 3    Select electrode-001-02-CV
 
@@ -551,7 +560,7 @@ Check the gripper, rack, cell and rinse physically. A hardware interruption can 
 
 ### 4    Return to service
 
-Acknowledgement keeps a recovery-acknowledged.json record and clears fixture verification. For an active controller alarm, resolve its cause, then use **Clear controller alarms**. Inspect the homing sweep and use **Home robot**. Recheck poses, route and grip before a single dry rehearsal. Start a newly named run for remaining samples.
+Acknowledgement keeps a recovery-acknowledged.json record and clears fixture verification. For an active controller alarm, resolve its cause, then use **Clear controller alarms**. Inspect the homing sweep and use **Home robot**. Recheck poses, route and grip before a single dry rehearsal. Prepare a new run as on page 35.
 
 ### 5    Configure the Home destination if needed
 
@@ -883,11 +892,11 @@ Calibration → Rack & stations, Motion, Readiness and Home. Slot pattern contro
 | First radius | rack_radius | 200 | 1 to 400 |
 | First angle (°) | rack_start_angle | -25 | -180 to 180 |
 | Angle step (°) | rack_angle_step | 7 | 0.1 to 90 |
-| Cell X | cell_x | 164 | -400 to 400 |
-| Cell Y | cell_y | 250 | -400 to 400 |
+| Cell X | cell_x | 155 | -400 to 400 |
+| Cell Y | cell_y | 272 | -400 to 400 |
 | Cell Z | cell_z | -40 | -100 to 300 |
-| Rinse X | rinse_x | 286 | -400 to 400 |
-| Rinse Y | rinse_y | 250 | -400 to 400 |
+| Rinse X | rinse_x | 155 | -400 to 400 |
+| Rinse Y | rinse_y | -272 | -400 to 400 |
 | Rinse Z | rinse_z | -40 | -100 to 300 |
 | Travel Z (mm) | safe_z | 50 | -100 to 300 |
 | Carrier rotation (°) | tool_r | 0 | -90 to 90 |
@@ -931,6 +940,7 @@ Advanced → Workspace controls optional bounds and controller sampling. Measure
 | Sample spacing (mm) | reachability_step | 10 | 1 to 50 |
 | No-progress timeout (s) | motion_stall_timeout | 5 | 1 to 60 |
 | Rinse beaker diameter (mm) | rinse_beaker_diameter | 50 | 10 to 250 |
+| Save handling photos | record_images | Off | Off / On |
 | Compare pickup and retrieval | camera_check | Off | Off / On |
 | Reference PNG | pickup_reference | Blank | Text |
 | Mean grayscale limit (0–255) | image_limit | 15 | 0 to 255 |
@@ -1062,9 +1072,228 @@ These controls change with the selected fixture, protocol or task. Dimensions an
 | Slots | * or absolute numbers 1–100 | Only queued slots are visited |
 | CV / LSV | 0.0001 to 10 V/s | LSV span at least one step |
 | CA / OCP | 0.001 to 86,400 s | Interval no longer than duration |
-| Research area | Unset or up to 10,000 cm² | Five decimal places |
+| Research area | Sample or up to 10,000 cm² | Five decimal places |
 
 Station centres must also transform to robot X and Y within ±400 mm. On the modular plate allow at least 10 mm below the tip. Use only physically verified positions within the controller’s actual reach.
 
 > **Point counts and voltage window**
 > The simulator limits each method to 200,000 points. CA and OCP require duration divided by interval below 200,000. The ±3 V software limit is separate from the approved experimental window.
+
+<a id="p30"></a>
+
+## 30. Save reusable profiles
+
+Save a station once, keep the same method for several experiments and change the samples each morning. Start in Simulation with the four-rack profile.
+
+![Batch profile selected with the run name change shown before applying it](manual/library.png)
+
+### 1    Save the station
+
+Open **Experiment → Library…**. Select **Station** and **Save current as…**. Name the file after the instrument and fixture. It stores the base, geometry, motion, connections and optical calibration. Keep reference PNGs separately.
+
+### 2    Save the protocol and samples
+
+Repeat for **Protocol** to save measurement steps, reference label, timing, rinses and quality rules. Select **Batch** to save the run name, sample metadata and queue. Files in the suggested library folders appear in the list. Use **Browse…** for other folders.
+
+### 3    Preview the changes
+
+Select a file, inspect the differences and choose **Apply selected**. Device mode stays unchanged. Applying a station clears calibration and fixture confirmation. Disconnect before switching connection settings. Reduce the selected queue first if the new station has fewer seats.
+
+> **Save a complete configuration separately**
+> Library files each describe one part. Use Settings → Load configuration for full snapshots such as the supplied simulation examples. Save configuration persists the assembled setup locally.
+
+<a id="p31"></a>
+
+## 31. Commission the platform
+
+Use the guide beside Manual robot. It follows the reported pose. You control and supervise every movement. Practise with the simulator before using the physical setup.
+
+![Commissioning checklist and the platform drawing beside the reported pose](manual/guide.png)
+
+### 1    Open the checklist
+
+Choose **Settings → Platform → Setup guide…**. Select a step and **Open step** to navigate. Check the rack count, base, stations and holder dimensions first.
+
+### 2    Align the plate
+
+Follow page 5. At A1 read the pose and **Capture reported pose**. At A4 check span and height difference. Capture with unchanged orientation. Verify all modules after alignment.
+
+### 3    Record station poses
+
+Teach cell, rinse and travel references. Verify the copied coordinates in Calibration after each capture. Travel copies only Z.
+
+### 4    Review both scopes
+
+On Platform use **Check all seats** for every installed position. Then click **Check layout from Home** for the selected queue. Follow the dashed route and read the reported peak XY radius. A warning identifies the first suspect transfer. Editing the layout clears the preview.
+
+### 5    Interpret the warning
+
+A radius above 340 mm or an absolute XY angle above 135° triggers a geometric warning. The estimate omits coupled joint limits, tool offsets and obstacles. The supplied four-rack layout peaks near 323.2 mm for 32 seats. Previously saved arrangements keep their coordinates.
+
+> **Before physical work**
+> Readiness shows the station revision and changes since the last rehearsal in this mode. Check the controller from the current pose, inspect clearance and rehearse as on page 7.
+
+<a id="p32"></a>
+
+## 32. Prepare a custom queue
+
+Example • alternate two pairs of electrodes across a four-rack platform. Save a reproducible manifest with the order and measured properties.
+
+![The selected order is A1, B1, A3, B6. Green seats are included.](manual/plate.png)
+
+### 1    Choose the order
+
+Load the four-rack example. Open **Experiment → Samples…**. Click **Clear**, then A1, B1, A3 and B6 on the map or in the table. Click **Auto IDs** to fill blank IDs. Paste a spreadsheet block into a metadata cell, or assign group control to A1 and A3 and test to B1 and B6. Shuffle randomizes the selected seats. Slot order sorts them.
+
+### 2    Import or export
+
+Use **Export CSV…** to save the selected rows. **Import CSV…** replaces the table in file order. Slot is required and unique. Use positive areas in cm² and catalyst masses in mg. Omit unknown values. This smaller example selects two seats.
+
+~~~csv
+slot,id,material,area,group,replicate,mass
+A1,C1,Carbon,0.07069,control,1,0.25
+B1,T1,Carbon,0.07069,test,1,0.25
+~~~
+
+### 3    Commit the batch
+
+Choose **Use batch**. Return via **Order…**. Editing First rack slot or Electrodes restores consecutive selection. Metadata stays with each physical slot. Verify the summary before starting.
+
+<a id="p33"></a>
+
+## 33. Review method assignments
+
+Continue with the four seats on page 32 and two CV cycles. Open Experiment → Protocol. Review the intended steps for each sample before starting.
+
+![Four samples, six traces and a 180 second acquisition estimate](manual/assignments.png)
+
+### 1    Create two rows
+
+Choose **+ CV** for * and **+ CA** for @test. Set CA duration to 10 s. Use **↑ Up**, **↓ Down** or **Duplicate** on selected rows. Clear **Active** to disable a row. **Matches** counts selected samples. Hover over the count to see the addresses.
+
+### 2    Choose what should stay fixed
+
+Use **1,3** for physical A1 and A3. Use **#1,3** for the first and third entries in the current order. **Use batch positions** prefixes numeric selectors with #. Check those numbers before using it. A selector such as **@test** follows the exact group name through a shuffle.
+
+### 3    Inspect the execution plan
+
+Click **OK** and then the coloured summary above the plot. Each 40 s CV runs once per seat. B1 and B6 also receive CA. The total is 180 s before handling, settling or rinsing. The plan saved in plan.json records the resolved assignments and nominal seconds.
+
+> **After a change**
+> Every selected slot needs a method. If an enabled row matches nobody, inspect the warning before deciding whether to continue. For the page 9 example, #1,3 and #2 move the LSV and CA pattern to another three-sample batch.
+
+<a id="p34"></a>
+
+## 34. Calibrate images in the app
+
+Open Experiment → Camera → Inspect… or Settings → Measurement → Quality checks → Calibrate images… . These comparisons work with local PNGs even with the camera disconnected.
+
+![Offline comparison with a known good target, an empty frame and two labelled examples](manual/vision.png)
+
+### 1    Choose a reference
+
+Select **Reference PNG…** and open docs/manual/targets/reference.png. Use **Test PNG…** for empty.png. The orange rectangle starts at the centre third. Drag on either image to change the region. Use **Centre third** to restore it. **Live** returns to the connected feed.
+
+### 2    Test the threshold
+
+Use **Add good grips…** for shifted.png and **Add empty grips…** for empty.png. Select each row. **Use suggestion** sets a midpoint only when the two sets separate. The example gives about 20.4. Use independent real images from pickup and retrieval before enabling a hardware check.
+
+### 3    Apply deliberately
+
+**Apply reference and limit** sets the reference path, region and threshold and clears fixture confirmation. Check the result in Quality checks. Enable **Compare pickup and retrieval** separately. **Save handling photos** also records the return, or collects photos without comparing.
+
+> **Review the evidence**
+> Run review → Photos shows saved frames. Hardware capture needs a fresh frame at each requested stage and can stop the run. The score measures visual change. It cannot verify conductivity or reliably identify a bubble, grip or seat.
+
+<a id="p35"></a>
+
+## 35. Prepare remaining samples
+
+Use the failed OCP example on page 10. A completed OCP file can exist even though the carrier never completed its return. Read the status of the whole run first.
+
+![Interrupted simulation with an OCP span failure. All three samples remain outstanding.](manual/recovery.png)
+
+### 1    Open the record
+
+Choose **Run review** in Experiment or select the run in Research and click **Run review**. Inspect the last slot, commanded location, OCP range, image scores, timeline and available diagnostics. Double-click a row under Traces to inspect it in Research. The example stopped at A1 with a complete OCP trace.
+
+### 2    Resolve physical uncertainty
+
+If **Recovery** appears, follow page 15. Confirm physical recovery only after inspecting and securing the real system. The recovery marker can belong to a different run. Clear actual faults and home as required. No review action commands the robot.
+
+### 3    Prepare a new run
+
+**Prepare remaining…** includes every sample without a recorded return and completion. It preserves the original sample assignments by converting the matching steps to physical slots. **Duplicate batch** copies the entire selection. Both use the current station and mode.
+
+> **Check repeated exposure**
+> Partially measured samples restart their entire method sequence. Replace or remove altered samples and reassess the method before running. Review the new queue, reset the tutorial OCP limit and recheck hardware readiness.
+
+<a id="p36"></a>
+
+## 36. Compare screening results
+
+Select the completed three-slot simulation on page 9. Choose Research → Compare… . Start with the CV traces. Raw CSV files stay unchanged.
+
+![Three normalized CVs, individual trace selectors and peak metrics](manual/compare.png)
+
+### 1    Overlay the traces
+
+Use **Add run** for another folder, then **CV → Select method**. Filter by ID, group or replicate. Only visible checked rows count. Choose **mA/cm²** and **Calculate**. The first disc reaches about 0.736 mA/cm². Normalization uses each saved sample area or mass. Use µA for raw current and for opening OCP, displayed in V.
+
+### 2    Compare replicates
+
+Select **Mean ± SD by group** and calculate again. Each group needs one method step and identical protocol and sampling grid. The curve shows the mean. The table gives the means and sample SDs of individual metrics when at least two are available. Confirm that these are independent replicates.
+
+### 3    Export
+
+Select **CSV** for individual and group metrics with analysis settings. Choose **SVG** or **PDF** for the active overlay or map. Only complete traces enter Compare. Check the parent run status. The app separates device modes, techniques and reference labels.
+
+<a id="p37"></a>
+
+## 37. Map peaks and fit a sweep
+
+Exploratory analysis • decide which sweep and potential interval answer the scientific question. Validate the choice against the raw data and known standards.
+
+![The rack map shows normalized peak current for A1 through A3](manual/heatmap.png)
+
+### 1    Locate response differences
+
+Select the three CVs from page 36. Choose **Whole trace**, **maximum** and **Calculate**. Open **Rack map**. Darker seats have higher values on this map. Use one run and one available metric per seat. The map uses robot XY. Each calculation rescales its colours.
+
+### 2    Choose a scan leg
+
+For the example select A1 only, µA and **First rising**. Set E min to 0 V, Max to 0.30 V and the absolute onset threshold to 20 µA. Recalculate. Expect a maximum near 0.18 V. The first in-range point meeting the threshold after a lower point gives onset. A missing crossing stays blank.
+
+### 3    Interpret net charge
+
+The extrema are sampled values. Charge uses the signed trapezoidal sum of raw µA over adjacent in-window time points, in µC. A whole CV includes opposing sweeps. Time may be nominal. No baseline is removed.
+
+### 4    Examine a Tafel region
+
+Choose a single rising or falling leg and narrow the potential range to an independently justified kinetic region. Enter equilibrium potential in V on the same reference scale. Inspect slope in mV per decade, intercept in mV and R². The fit requires at least three same-sign, nonzero samples with varying current.
+
+> **Scope of the fit**
+> The regression uses 1000 × (E − E eq) against log10 of absolute current in the chosen units. No resistance, transport or baseline correction is applied. The synthetic peak illustrates the controls only.
+
+<a id="p38"></a>
+
+## 38. Measure throughput
+
+Use Experiment → Run review → Timing after a rehearsal or experiment. The same view is available from Research for runs containing timing.json.
+
+![Host elapsed time separated by stage and sample, with simulated returns per hour](manual/timing.png)
+
+### 1    Find the largest costs
+
+Read the total seconds and number of returns, then compare the largest bars. XY transfer counts horizontal moves. Pickup, insert, retrieve, rinse and return include the remaining handling in each stage. Settling, image checks and acquisition are separate.
+
+### 2    Compare like with like
+
+Duplicate the same batch and change one variable at a time. Compare elapsed seconds, completed samples and per-slot totals. Separate rehearsals from measurements. Check failures and pauses before interpreting a rate.
+
+### 3    Preserve the evidence
+
+Archive timing.json with plan.json, settings.json, raw traces, summary and events. Synthetic timing depends on simulation speed and computer load. Measure actual lab throughput with repeated completed hardware runs.
+
+> **Time sources**
+> The dashboard estimate counts acquisition only. The live clock includes command overhead. The engine records elapsed host time with a monotonic clock, including pauses and driver waits. The CSV time column remains method time.

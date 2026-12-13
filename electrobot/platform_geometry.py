@@ -8,20 +8,20 @@ from shapely.geometry import LineString, Point, Polygon
 # cad/rectangular-rack/manifest.json 1957fc5e0c86a63c, checked in tests.
 WIDTH, DEPTH, DECK = 176, 88, 6
 SEATS = [(x,y) for y in (24,64) for x in (28,68,108,148)]
-DEFAULTS = [(-100,-85),(92,-85),(-100,85),(92,85),(-292,-85),(-292,85)]
+DEFAULTS = [(-103,-190),(103,-190),(-205,0),(205,0),(-103,190),(103,190)]
 
 
 def preset(s):
     if s.transfer_plan:
         raise ValueError('Remove the saved transfer plan explicitly before changing platforms.')
-    p=dict(modules=[[x,y,0] for x,y in DEFAULTS[:4]],frame=100,drop=76,
-           base=[0,225,90],width=150,depth=110,pedestal=20,
-           cell_height=95,rinse_height=85,cell_diameter=84,rinse_diameter=80,
+    p=dict(modules=[[x,y,90 if i>=2 else 0] for i,(x,y) in enumerate(DEFAULTS[:4])],frame=100,drop=76,
+           base=[0,0,90],width=185,depth=170,pedestal=20,
+           cell_height=95,rinse_height=85,cell_diameter=110,rinse_diameter=110,
            lift=15,exit=40)
     return replace(s,platform=p,route_simplification=False,rack_layout='rectangular',rack_pitch=40.,rack_columns=4,
-                   first_electrode=1,electrodes=min(s.electrodes,32),
+                   order=[],samples={},first_electrode=1,electrodes=min(s.electrodes,32),
                    rack_z=-40.,cell_z=-40.,rinse_z=-40.,safe_z=50.,
-                   cell_x=164.,cell_y=250.,rinse_x=286.,rinse_y=250.,
+                   cell_x=155.,cell_y=272.,rinse_x=155.,rinse_y=-272.,
                    calibrated=False,fixture_verified=False)
 
 
@@ -112,7 +112,7 @@ def validate(s):
         raise ValueError('Legacy shortcut plans cannot be applied to platform exits.')
     if abs(p['base'][2])>180:
         raise ValueError('Plate angle must be within ±180 degrees.')
-    if s.first_electrode+s.electrodes-1>8*len(p['modules']):
+    if max(s.slots())>8*len(p['modules']):
         raise ValueError('Batch exceeds installed capacity. Reduce the slot range or add a rack.')
     seat=p['frame']+DECK
     if seat-p['drop']<10:

@@ -46,7 +46,7 @@ w.settings_tabs.setCurrentIndex(0)
 w.platform_editor.resize_rack(1)
 assert len(w.read_settings().rack_export_positions())==16
 w.platform_editor.select.setCurrentText('Cell')
-w.platform_editor.location('Cell',1,58)
+w.platform_editor.location('Cell',1,-167)
 assert w.read_settings().cell_x==167
 w.platform_editor.resize_rack(3)
 w.fields['home_x'].setValue(210)
@@ -128,6 +128,7 @@ w.start_run(); idle()
 assert w.progress.value()==3 and w.state.text()=='Completed'
 assert w.start.isEnabled() and len(w.plot.data[2])>0 and set(w.plot.data)=={2,3,4}
 assert w.queue_table.item(2,2).text()=='Done'
+w.statusBar().clearMessage()
 w.grab().save('cad/ui-run.png')
 w.resize(1280,900); app.processEvents(); w.grab().save('cad/ui-compact.png')
 assert w.width()<=1280 and w.height()<=900,(w.width(),w.height())

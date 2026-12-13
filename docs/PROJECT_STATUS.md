@@ -2,6 +2,14 @@
 
 Last reviewed: 2026-12-13. Update this document when capabilities or physical evidence change. Source code describes behavior; a passing mocked test is not a lab commissioning result.
 
+## 2026-12-13 screening workflow
+
+New modular installations start with the four-rack simulation arrangement below. Existing files retain their coordinates. The setup guide, station revision and layout checks are advisory. A completed rehearsal never grants hardware readiness.
+
+The app now supports independent station, protocol and batch files, arbitrary sample queues, group and queue-relative method assignments, offline camera calibration, a guided review of interrupted runs, stage timing and multi-run analysis. Repeating an unfinished sample repeats all its steps. Use a fresh electrode if previous exposure would affect the result.
+
+The 38-page manual, eight-page rack tutorial and seven-page first-run tutorial use new offscreen captures. Simulation and mocked device checks cover order, recovery, comparison and exports. Physical station reach, real camera separation, grip, contact quality, kinetic interpretation and throughput remain unverified. No automatic grip retries or camera-based decisions about bubbles, liquid level or electrical contact are enabled.
+
 ## 2026-12-13 operator manual
 
 The [operator manual](MANUAL.md) covers the modular and legacy controls. Its [three-slot simulation](../profiles/three-slot-methods-simulation.json) completed nine traces across four methods. Tightening the simulated OCP span to 0.001 V stopped after the first OCP, before CV. The camera exercise used a synthetic feed and local PNGs. The same target scored about 3.52 after camera-frame and PNG conversion on the test computer. Verify thresholds with real images from both pickup and retrieval before enabling hardware checks.
@@ -10,7 +18,7 @@ The [operator manual](MANUAL.md) covers the modular and legacy controls. Its [th
 
 The [rack guide](RACK_SETUP.md) includes [simulation profiles](../profiles/racks) for one through four modules. All completed full simulated rehearsals. From the example Home, peak planned XY radii were 323.2 mm for one, two and four modules and 335.2 mm for three. The four-rack example uses 90° for both side racks. The three-rack example moves the front rack and both stations because simply removing D sent some paths behind the base.
 
-Adding a rear row for five or six modules passed the nominal layout check but produced routes at 180° behind the base. Use separate batches on verified mounts until a larger layout is commissioned. No controller, physical clearance or fit checks were performed. The app defaults are unchanged.
+Adding a rear row for five or six modules produced a geometric reach warning for routes at 180° behind the base. Use separate batches on verified mounts until a larger layout is commissioned. No controller, physical clearance or fit checks were performed.
 
 ## 2026-12-12 simplified WE contact trial
 
@@ -24,7 +32,7 @@ The preferred new setup is four eight-seat modules with a common rack and cell s
 
 Custom Home XYZ/R is available in Calibration. The installed DobotKit accepts an endpoint for its home routine. Firmware sweep, actual endpoint behaviour, side extraction, fixture clearance and electrical contact remain unverified on the physical robot. No automatic recovery movement was added.
 
-**Layout review before drilling.** From (200, 0, 0, 0), the 32-seat preset's planned route reaches 417.4 mm XY radius, beyond the [published 340 mm maximum](https://jp.dobot-robots.com/products/education/magician-lite.html).
+**Layout review before drilling.** From (200, 0, 0, 0), the superseded 32-seat startup preset reached 417.4 mm XY radius, beyond the [published 340 mm maximum](https://jp.dobot-robots.com/products/education/magician-lite.html).
 
 The cap's WE axis is 9 mm off centre. The app centres its footprint on the tool target. Allow for the offset in the envelope and index the assembled cap angle on replacement. The exported spacers only set height. Separate locating fixtures for the cell and beaker are proposed pending glass measurements.
 

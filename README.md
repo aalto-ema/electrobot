@@ -93,14 +93,24 @@ Native PalmSens CV returns to its start potential, so the UI has a combined **St
 
 ## Screening workflow
 
-Start in Simulation. **Experiment → Protocol** builds an ordered list of steps. A blank list uses dashboard CV. Apply a row to all electrodes with `*` or enter absolute rack slots such as `1,3,7`. Every selected slot needs at least one step. The estimate excludes handling, communication delays, settling and rinsing.
+1. **Library…** saves the station, protocol and batch independently. Preview changes before applying them. Loading a station clears both hardware confirmations. Use **Settings → Load configuration** for full JSON snapshots.
+2. In **Platform → Setup guide…**, align the hardware and teach the actual stations. **Check all seats** and **Check layout from Home** draw the modelled transfers. The warning for radius above 340 mm or angle beyond ±135° is a rough screen. Check controller reach and physical clearance separately. **Readiness** identifies the station revision and changes since the latest completed rehearsal in this mode.
+3. **Samples…** selects any installed seats in order. Click the map, paste spreadsheet cells or import CSV. The header is `slot,id,material,area,group,replicate,mass`. Only slot is required. Area is cm² and catalyst mass is mg. **Order…** reopens a custom selection. Changing the first slot or count restores consecutive order.
+4. Click the summary above the plot to check assignments, unused rows, expected traces and acquisition time. Measurement runs save plan.json.
+5. After a run, **Analyse** opens the results. **Run review** shows the last commanded location, trace list, QC, images when saved and per-stage timing. For unfinished runs, resolve physical recovery first. **Prepare remaining…** builds a new batch for review. Each included sample starts its entire protocol again.
+6. In **Research → Compare…**, select complete traces from one mode, technique and reference. Filter samples, normalize by stored area or mass, compare groups and export metrics or figures. Verify the scan branch, time source and fitted interval before using exploratory results.
+
+See the [profile and commissioning tutorials](docs/MANUAL.md#p30), [custom queues](docs/MANUAL.md#p32), [camera exercise](docs/MANUAL.md#p34), [interrupted runs](docs/MANUAL.md#p35), [curve comparisons](docs/MANUAL.md#p36) and [throughput](docs/MANUAL.md#p38).
+
+
+Start in Simulation. **Experiment → Protocol** builds an ordered list of steps. A blank list uses dashboard CV. Apply a row to all electrodes with `*` or enter absolute rack slots such as `1,3,7`. Use `#1,3` for positions in the chosen order or `@control` for a named sample group. Every selected slot needs at least one step. The estimate excludes handling, communication delays, settling and rinsing.
 
 - **CV** uses the dashboard potential, scan rate and cycle count unless you enter overrides in its row.
 - **LSV** uses start and end potentials in V and the rate in V/s. Both sweep techniques use the configured step in V.
 - **CA** holds the specified start potential. **OCP** records potential without applying a setpoint. Both use seconds for duration and interval. The CA potential column stores the commanded setpoint. OCP current is blank.
 - The live plot follows the current step. Select **Inspect rack & queue** to pick an electrode by physical location. Use **Research → Refresh → Analyse** to inspect saved traces, including older runs. Set a geometric area in cm² for maximum signed current density. Export a standalone HTML table with the run configuration. Reports include local settings, so review them before sharing.
 
-**Settings → Measurement → Quality checks** contains two opt-in screening checks. A head-mounted camera can compare the central third of a fresh image after pickup and retrieval against a successful reference PNG. Calibrate the grayscale difference threshold with empty and loaded grips under the same lighting. OCP screening requires a leading OCP measurement and evaluates the final third with at least three readings. Choose chemistry-specific limits. Optical similarity and stable potential cannot establish retention or continuity. A mismatch stops the batch. No automatic retry occurs.
+**Settings → Measurement → Quality checks** contains two opt-in screening checks. A head-mounted camera can compare a selected region (initially the central third) of a fresh image after pickup and retrieval against a successful reference PNG. Calibrate the grayscale difference threshold with empty and loaded grips under the same lighting. OCP screening requires a leading OCP measurement and evaluates the final third with at least three readings. Choose chemistry-specific limits. Optical similarity and stable potential cannot establish retention or continuity. A mismatch stops the batch. No automatic retry occurs.
 
 If a hardware batch stops during handling, inspect the gripper, rack and cell. Once the carrier is physically back in its slot and the gripper is released, use **Settings → Measurement → Quality checks → Review unresolved electrode location**. Acknowledge only after inspection, then verify the fixture and rehome as needed. The location record describes commanded actions.
 

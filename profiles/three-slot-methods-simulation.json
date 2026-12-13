@@ -33,12 +33,41 @@
   "transfer_plan": {},
   "mode": "simulation",
   "camera_check": false,
+  "roi": [],
+  "record_images": false,
   "pickup_reference": "",
   "image_limit": 15.0,
   "ocp_check": true,
   "ocp_min": 0.14,
   "ocp_max": 0.2,
   "ocp_span": 0.005,
+  "samples": {
+    "1": {
+      "id": "C-1",
+      "material": "Carbon",
+      "area": "0.07069",
+      "group": "control",
+      "replicate": "1",
+      "mass": "0.25"
+    },
+    "2": {
+      "id": "C-2",
+      "material": "Carbon",
+      "area": "0.07069",
+      "group": "control",
+      "replicate": "2",
+      "mass": "0.25"
+    },
+    "3": {
+      "id": "C-3",
+      "material": "Carbon",
+      "area": "0.07069",
+      "group": "control",
+      "replicate": "3",
+      "mass": "0.25"
+    }
+  },
+  "order": [],
   "sequence": [
     {
       "method": "OCP",

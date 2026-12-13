@@ -18,6 +18,7 @@ class DeviceWorker(QThread):
     completed=Signal(str,bool,str)
     workspace_sample=Signal(dict)
     layout_event=Signal(dict)
+    layout_review=Signal(dict)
     def __init__(self,output):
         super().__init__(); self.output=Path(output); self.commands=queue.Queue()
         from .quality import FrameBuffer
@@ -86,15 +87,10 @@ class DeviceWorker(QThread):
                     self.setup(s,control)
                 control.check()
                 if command=='check_layout':
-                    from .robot_checks import segment_samples
-                    prior=s.home_target()
-                    for _,approach,departure in s.visits(prior,control.check):
-                        for _,target in approach+departure:
-                            control.check()
-                            for sample in segment_samples(prior,target,s.reachability_step):
-                                s.validate_pose(sample)
-                            prior=target
-                    message='Selected routes fit the nominal layout from Home. Controller and physical clearances unchecked.'
+                    from .commission import route_review
+                    result=route_review(s,bool(payload),control.check)
+                    self.layout_review.emit(result)
+                    message=result['message']
                 elif command=='configure':
                     if self.robot_connected: self.robot.pose()
                 elif command=='connect_robot':

@@ -74,7 +74,7 @@ def transfer_waypoints(s,start,target):
     plan=s.transfer_plan
     if not plan: return [(*target[:2],s.safe_z,s.tool_r)]
     validate_plan(plan)
-    if s.first_electrode+s.electrodes-1>plan['slot_count']:
+    if max(s.slots())>plan['slot_count']:
         raise ValueError('Selected electrodes extend beyond the planned rack. Find a working layout again.')
     if plan['signature']!=signature(s): raise ValueError('Layout or route settings changed. Find a working layout again, or explicitly remove the transfer plan.')
     if math.dist(start[:2],target[:2])<1e-8: return [(*target[:2],s.safe_z,s.tool_r)]
@@ -242,7 +242,7 @@ class LayoutPlanner:
         candidates=[c for c in candidates if c[0]>=desired]
         choice=min(candidates,key=lambda c:(c[0]-desired,c[3],abs(radii[c[1]]-s.rack_radius),abs(angles[c[2]]+(c[4]-1)*c[5]*2.5)))
         _,ri,ai,rows,columns,stride=choice
-        proposed=replace(s,first_electrode=1,electrodes=desired,rack_layout='radial',rack_columns=columns,
+        proposed=replace(s,order=[],samples={},first_electrode=1,electrodes=desired,rack_layout='radial',rack_columns=columns,
                          rack_radius=float(radii[ri]),rack_start_angle=float(angles[ai]),rack_angle_step=float(stride*5),
                          rack_pitch=float(row_stride*20),calibrated=False,fixture_verified=False,controller_preflight=True)
         # rack_pose uses full-precision trig, so verify exact final coordinates and attach

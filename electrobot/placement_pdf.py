@@ -92,7 +92,7 @@ def export_placement_pdf(s,path):
         text(12,191,'Check actual tool offset, gripper/cable clearance, rack seating and glassware before movement. Print tiles at 100%, not Fit.',3)
         # Complete coordinate table, including inactive sockets in final row.
         rows=[('Cell / WE axis',s.cell_x,s.cell_y,s.cell_z),('Rinse axis',s.rinse_x,s.rinse_y,s.rinse_z)]
-        rows += [(f'Rack slot {s.address(i)}'+(' *' if s.first_electrode<=i<s.first_electrode+s.electrodes else ''),*p) for i,p in enumerate(positions,1)]
+        rows += [(f'Rack slot {s.address(i)}'+(' *' if i in s.slots() else ''),*p) for i,p in enumerate(positions,1)]
         for start in range(0,len(rows),24):
             new_page(); header('Station coordinate checklist','* marks slots selected for this batch. Teach gripping Z after the physical rack is assembled.')
             text(15,30,'Station',4); text(115,30,'X',4); text(165,30,'Y',4); text(215,30,'Tool Z',4)

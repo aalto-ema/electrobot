@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QComboBox,QTableW
 from .widgets import Plot,button,envelope
 
 HEADERS=['Trace','Method','Points','Min I (µA)','Max I (µA)','E at max I (V)',
-         'Final E (V)','Net Q (µC)','Max j (mA/cm²)','Record']
+         'Final E (V)','Net Q (µC)','Max j (mA/cm²)','Record','ID','Group','Area (cm²)']
 
 
 def index_runs(root):
@@ -80,10 +80,16 @@ class Reader(QThread):
                 return
             summary=self.folder/'summary.json'
             records=json.loads(summary.read_text()).get('measurements',{}) if summary.exists() else {}
+            metadata=json.loads((self.folder/"settings.json").read_text()).get("samples",{})
             rows=[]
             for path in sorted(self.folder.glob('electrode-*.csv')):
                 if self.isInterruptionRequested(): return
-                try: rows.append(analyse(path,self.area,records.get(path.stem,{})))
+                try:
+                    record=records.get(path.stem,{})
+                    sample=metadata.get(str(record.get('slot')),{})
+                    area=self.area or float(sample.get('area') or 0)
+                    values,points=analyse(path,area,record)
+                    rows.append((values+[sample.get('id',''),sample.get('group',''),str(area or '—')],points))
                 except (ValueError,KeyError,TypeError,csv.Error) as exc:
                     rows.append(([path.stem,'—','0']+['—']*6+[str(exc)],[]))
             self.ready.emit(rows)
@@ -95,6 +101,8 @@ class History(QWidget):
         super().__init__()
         self.root=root
         self.reader=None
+        self.target=None
+        self.trace=None
         self.rows=[]
         layout=QVBoxLayout(self)
         bar=QHBoxLayout()
@@ -107,11 +115,13 @@ class History(QWidget):
         self.area=QDoubleSpinBox()
         self.area.setDecimals(5)
         self.area.setRange(0,10000)
-        self.area.setSpecialValueText('Unset')
+        self.area.setSpecialValueText('Sample')
         bar.addWidget(self.area)
         bar.addWidget(button('Analyse',self.load))
         self.export=button('Export report',self.report)
         bar.addWidget(self.export)
+        bar.addWidget(button('Run review',self.review))
+        bar.addWidget(button('Compare…',self.compare,True))
         layout.addLayout(bar)
         self.note=QLabel('Refresh to index local runs. Select a row to inspect a trace.')
         self.note.setWordWrap(True)
@@ -135,6 +145,15 @@ class History(QWidget):
         self.export.setEnabled(False)
         self.note.setText('Select Analyse to compute metrics from the raw CSV files.')
 
+    def compare(self):
+        from .analysis_ui import Compare
+        if getattr(self.window(),'busy',False):
+            self.note.setText('Finish device activity before opening comparisons.')
+        elif self.runs.currentData():Compare(self).exec()
+
+    def review(self):
+        if self.runs.currentData():
+            self.window().run_review(self.root/self.runs.currentData()[0])
     def refresh(self):
         self.start(None)
 
@@ -153,7 +172,14 @@ class History(QWidget):
         self.reader.start()
 
     def finished(self):
-        self.setEnabled(True)
+        self.setEnabled(not getattr(self.window(),"busy",False))
+        if self.target and self.reader.folder is None:
+            target,self.target=self.target,None
+            for i in range(self.runs.count()):
+                if self.runs.itemData(i)[0]==target:
+                    self.runs.setCurrentIndex(i)
+                    self.load()
+                    break
 
     def populate(self,rows):
         if self.reader.folder is None:
@@ -168,7 +194,10 @@ class History(QWidget):
         self.table.resizeColumnsToContents()
         self.export.setEnabled(bool(rows))
         self.note.setText('Net charge uses stored time, including nominal sweep times. Verify completion before comparison.' if rows else 'No traces recorded for this run.')
-        if rows: self.table.setCurrentCell(0,0)
+        if rows:
+            index=next((i for i,(v,_) in enumerate(rows) if v[0]==self.trace),0)
+            self.table.setCurrentCell(index,0)
+        self.trace=None
 
     def display(self,row,*args):
         self.plot.clear()

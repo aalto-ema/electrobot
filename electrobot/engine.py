@@ -89,6 +89,8 @@ class Experiment:
         self.s=s.validate(); self.control=control; self.event=event; self.point=point
         self.output=Path(output); self.robot=robot; self.potentiostat=potentiostat
     def run(self):
+        from .timing import Timing
+        clock=Timing()
         s=self.s.validate_batch(rehearsal=self.rehearsal)
         if s.mode=='hardware' and (self.robot is None or (not self.rehearsal and self.potentiostat is None)):
             raise RuntimeError('Hardware requires connected robot and potentiostat; simulation fallback is disabled')
@@ -101,19 +103,22 @@ class Experiment:
             raise RuntimeError('Home the robot before starting a hardware batch')
         from .protocols import methods
         if not self.rehearsal:
-            for slot in range(s.first_electrode,s.first_electrode+s.electrodes):
+            for slot in s.slots():
                 for method in methods(s,slot): pot.validate_protocol(method)
         if s.mode=='hardware':
             initial=robot.pose()
             s.validate_pose(tuple(initial[k] for k in ('x','y','z','r')))
             s.validate_pose((initial['x'],initial['y'],s.safe_z,s.tool_r))
         synthetic=s.mode=='simulation'
+        origin_pose=robot.pose() if synthetic else initial
+        from .run_review import station_revision
+        revision=station_revision(s)
         marker=self.output/'recovery.json'
         if not synthetic and marker.exists():
             raise RuntimeError('Unresolved electrode location. Inspect the cell and rack and acknowledge recovery in Quality checks.')
-        if not synthetic and s.camera_check:
+        if not synthetic and (s.camera_check or s.record_images):
             from PySide6.QtGui import QImage
-            if self.frames is None or QImage(s.pickup_reference).isNull():
+            if self.frames is None or (s.camera_check and QImage(s.pickup_reference).isNull()):
                 raise RuntimeError('Pickup camera or reference unavailable')
             self.frames.capture(self.control)
         speed=s.simulation_speed if synthetic else 1.0
@@ -129,9 +134,17 @@ class Experiment:
         (folder/'environment.json').write_text(json.dumps(dict(schema=2,python=platform.python_version(),
             platform=platform.system(),packages=packages,robot=type(robot).__name__,
             potentiostat=getattr(pot,'name',None)),indent=2))
+        if not self.rehearsal:
+            from .protocols import plan
+            (folder/'plan.json').write_text(json.dumps(plan(s),indent=2))
         measurements={}; location='rack'; log=[]; status='completed'; electrode=None
-        def emit(state,detail):
+        stages={'preflight':'Route check','pickup':'Pickup','insert':'Insert','retrieve':'Retrieve',
+                'rinse':'Rinse','return':'Return','measure':'Measurement','done':'Between samples',
+                'failed':'Cleanup','stopped':'Cleanup','qc':'Quality check'}
+        def emit(state,detail,**values):
             entry={'time':datetime.now().isoformat(),'electrode':electrode,'state':state,'detail':detail}
+            entry.update(values)
+            entry['elapsed_s']=clock.switch(stages.get(state,clock.stage),electrode if state!='done' else None)
             entry['location']=location
             if s.platform and electrode: entry['address']=s.address(electrode)
             log.append(entry); self.event(entry)
@@ -152,9 +165,15 @@ class Experiment:
                     horizontal.append(pose)
                     continue
                 if horizontal:
+                    prior=clock.stage
+                    clock.switch('XY transfer',electrode)
                     robot.transfer(horizontal)
+                    clock.switch(prior,electrode)
                     horizontal=[]
+                prior=clock.stage
+                if stage.startswith('transfer '):clock.switch('XY transfer',electrode)
                 robot.move(pose)
+                clock.switch(prior,electrode)
         def checkpoint(place):
             nonlocal location
             location=place
@@ -164,13 +183,17 @@ class Experiment:
                 temp.replace(marker)
 
         def inspect(stage):
-            if synthetic or not s.camera_check: return
+            if synthetic or not (s.camera_check or s.record_images): return
             from .quality import score
+            clock.switch('Camera',electrode)
             frame=self.frames.capture(self.control)
             if not frame.save(str(folder/f'WE-{electrode:03d}-{stage}.png')):
                 raise RuntimeError('Could not save pickup image')
-            difference=score(frame,s.pickup_reference)
-            emit('vision',f'{stage} · image difference {difference:.2f} / limit {s.image_limit:g}')
+            if stage=='return' or not s.camera_check:
+                emit('photo',stage+' image saved')
+                return
+            difference=score(frame,s.pickup_reference,s.roi)
+            emit('vision',f'{stage} · image difference {difference:.2f} / limit {s.image_limit:g}',score=difference,limit=s.image_limit)
             if difference>s.image_limit: raise RuntimeError('Pickup image mismatch. Inspect the gripper.')
 
         handling=False
@@ -180,7 +203,7 @@ class Experiment:
             if isinstance(getattr(robot,'diagnostics',None),dict): robot.batch_active=True
             if pot is not None: pot.cell_off()
             if s.platform:
-                start=robot.pose() if synthetic else initial
+                start=origin_pose
                 origin=tuple(start[k] for k in 'xyzr')
                 compiled=list(s.visits(origin,self.control.check))
                 route=s.planned_route(origin,compiled)
@@ -195,7 +218,7 @@ class Experiment:
             if self.rehearsal: emit('rehearsal','Robot-only rehearsal: gripper actuates; no measurement or electrochemistry data')
             handling=True
             robot.grip(False)
-            for electrode in range(s.first_electrode,s.first_electrode+s.electrodes):
+            for electrode in s.slots():
                 self.control.check()
                 x,y,_=s.rack_pose(electrode)
                 emit('pickup',f'Picking up electrode {electrode} from its rack slot')
@@ -204,6 +227,7 @@ class Experiment:
                 inspect('pickup')
                 emit('insert','Seating carrier in the cell fixture')
                 travel(s.cell_x,s.cell_y,s.cell_z); checkpoint('unknown'); robot.grip(False); checkpoint('cell'); lift(s.cell_x,s.cell_y)
+                clock.switch('Settling',electrode)
                 self.control.wait(s.settle/speed)
                 if self.rehearsal:
                     emit('wait','Measurement omitted in robot-only rehearsal')
@@ -234,8 +258,14 @@ class Experiment:
                         pot.cell_off()
                         if technique=='OCP' and s.ocp_check:
                             from .quality import check_ocp
-                            check_ocp(potentials,s)
-                            emit('qc','OCP within configured limits')
+                            tail=potentials[-max(3,len(potentials)//3):]
+                            limits=dict(low_V=min(tail),high_V=max(tail),span_V=max(tail)-min(tail))
+                            detail=f"OCP {min(tail):.5g} to {max(tail):.5g} V · span {limits['span_V']:.5g} V"
+                            try:check_ocp(potentials,s)
+                            except RuntimeError:
+                                emit('qc',detail+' · failed',**limits)
+                                raise
+                            emit('qc',detail+' · within limits',**limits)
                 emit('retrieve','Retrieving carrier after cell disconnect')
                 travel(s.cell_x,s.cell_y,s.cell_z); checkpoint('unknown'); robot.grip(True); checkpoint('gripper'); lift(s.cell_x,s.cell_y)
                 inspect('retrieve')
@@ -246,6 +276,7 @@ class Experiment:
                 emit('return','Returning electrode to its original slot')
                 travel(x,y,s.rack_z,electrode); checkpoint('unknown'); robot.grip(False); checkpoint('rack'); lift(x,y)
                 if not synthetic: marker.unlink()
+                if s.record_images: inspect('return')
                 emit('done',f'Electrode {electrode} completed')
         except Cancelled:
             status='stopped'; emit('stopped','Stopped; no automatic recovery movement')
@@ -255,6 +286,7 @@ class Experiment:
             status='failed'; emit('failed',str(exc))
         finally:
             if hasattr(robot,'batch_active'): robot.batch_active=False
+            clock.switch('Cleanup')
             cleanup_errors=[]
             if status!='completed' and not retain_home:
                 try: robot.stop()
@@ -267,6 +299,9 @@ class Experiment:
             if s.mode=='hardware' and hasattr(robot,'diagnostics'):
                 (folder/'robot-diagnostics.json').write_text(json.dumps(robot.diagnostics,indent=2))
             (folder/'events.json').write_text(json.dumps(log,indent=2))
+            timing=clock.snapshot()
+            timing['returned']=sum(r['state']=='done' for r in log)
+            (folder/'timing.json').write_text(json.dumps(timing,indent=2))
             (folder/'summary.json').write_text(json.dumps({'run_type':'robot_rehearsal' if self.rehearsal else 'experiment','measurement_performed':any(m['points'] for m in measurements.values()),'measurements':measurements,'last_commanded_location':location,'mode':s.mode,'status':status,'run_name':s.run_name,'cleanup_errors':cleanup_errors,
-                 'grip_state_is_commanded':True,'holding_electrode':robot.holding,'last_electrode':electrode},indent=2))
+                 'station_revision':revision,'start_pose':origin_pose,'grip_state_is_commanded':True,'holding_electrode':robot.holding,'last_electrode':electrode},indent=2))
         return folder,status

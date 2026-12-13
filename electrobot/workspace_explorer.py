@@ -46,7 +46,7 @@ class WorkspacePlot(QWidget):
         # Station markers are XY projections, not a claim that their Z was queried.
         s=self.explorer.settings
         p.setPen(QPen(QColor('#635bce'),1)); p.setBrush(Qt.BrushStyle.NoBrush)
-        stations=[(*s.rack_pose(i)[:2],str(i)) for i in range(s.first_electrode,s.first_electrode+s.electrodes)]
+        stations=[(*s.rack_pose(i)[:2],str(i)) for i in s.slots()]
         stations += [(s.cell_x,s.cell_y,'C'),(s.rinse_x,s.rinse_y,'R')]
         for x,y,label in stations:
             if xs[0]<=x<=xs[-1] and ys[0]<=y<=ys[-1]:

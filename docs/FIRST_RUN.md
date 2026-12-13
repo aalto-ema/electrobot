@@ -37,7 +37,7 @@ Use **0.00 V** start/end, **+0.50 V** upper vertex, **−0.50 V** lower vertex a
 
 ## 2. Build the one-rack layout
 
-Open Settings → Platform. These are plate coordinates in millimetres. Use the example only in Simulation. The four-rack starting layout can exceed the physical robot’s reach.
+Open Settings → Platform. These are plate coordinates in millimetres. Use the example only in Simulation. Use Setup guide for the teaching steps. Confirm reach separately.
 
 ![One rack, Dobot base, rinse on the left and measurement cell on the right](first-run/platform.png)
 
@@ -129,7 +129,7 @@ Return to Experiment. Confirm Simulation, slot 1, one electrode and one CV cycle
 Watch the orange tool marker and follow **Activity**. Expect A1 pickup, outward slide, cell placement, retrieval, three dips and return to A1. Wait for **Completed**. A rehearsal creates a run folder without a measurement CSV.
 
 **2    Click Start batch**
-Wait for the simulated CV curve and the return to A1. The finished screen should show **Completed**, **100%** and **Done** beside A1. The camera can remain disconnected. The plotted current is synthetic.
+Click the green summary and verify one CV at A1. Close the preview and start. Wait for the simulated CV curve and the return to A1. The finished screen should show **Completed**, **1 / 1** and **Done** beside A1. The camera can remain disconnected. The plotted current is synthetic.
 
 ![Finished synthetic CV with A1 marked Done and the Run folder button](first-run/result.png)
 
@@ -143,7 +143,7 @@ Each run gets its own timestamped folder under **runs/**. Open **electrode-001.c
 | settings.json | The run’s configuration, including slot 1 and one cycle |
 
 > **If the plot stays empty**
-> Check that you clicked Start batch after rehearsal. Open Activity for the last message. If the run failed, inspect summary.json before interpreting a partial CSV.
+> Choose Start batch after rehearsal. Click Run review for the timeline and timing. Analyse opens the saved traces. On failure check Run status before using any partial data.
 
 ## 6. Prepare the Windows lab computer
 

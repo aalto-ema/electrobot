@@ -6,12 +6,12 @@ from PySide6.QtWidgets import QWidget
 
 def rack_layout(s):
     """Full rows through last selected slot in actual robot slot order."""
-    last=min(100,s.first_electrode+s.electrodes-1)
+    last=min(100,max(s.slots()))
     if s.platform:
         n=len(s.platform['modules'])*8
-        return 4,n//4,[(i,(i-1)%4,(i-1)//4,s.first_electrode<=i<=last) for i in range(1,n+1)]
+        return 4,n//4,[(i,(i-1)%4,(i-1)//4,i in s.slots()) for i in range(1,n+1)]
     columns=max(1,s.rack_columns); rows=(last+columns-1)//columns
-    return columns,rows,[(i,(i-1)%columns,(i-1)//columns,s.first_electrode<=i<=last)
+    return columns,rows,[(i,(i-1)%columns,(i-1)//columns,i in s.slots())
                          for i in range(1,min(100,columns*rows)+1)]
 
 
@@ -125,7 +125,7 @@ class CalibrationDiagram(QWidget):
         else:
             columns,rows,_=rack_layout(s)
             text(20,334,f'{columns} columns × {rows} rows; pitch {s.rack_pitch:g} mm; order +X then +Y')
-            text(20,356,f'Slot 1 ({s.rack_x:g}, {s.rack_y:g}); filled slots {s.first_electrode}–{min(100,s.first_electrode+s.electrodes-1)}')
+            text(20,356,f'Slot 1 ({s.rack_x:g}, {s.rack_y:g}); {len(s.slots())} selected')
             text(20,378,f'Cell ({s.cell_x:g}, {s.cell_y:g}); rinse ({s.rinse_x:g}, {s.rinse_y:g}) mm')
         # Side view: shared absolute-Z scale. Station columns are categorical;
         # their XY positions are represented in the top view.

@@ -1,6 +1,6 @@
 # Electrobot · Setting up modular racks
 
-[Print the seven-page guide](Electrobot-rack-setup.pdf) · [First-run tutorial](FIRST_RUN.md)
+[Print the eight-page guide](Electrobot-rack-setup.pdf) · [First-run tutorial](FIRST_RUN.md)
 
 ## 1. How many racks do you need?
 
@@ -8,7 +8,7 @@ Each rectangular rack holds eight electrodes. Set the number of racks bolted to 
 
 **1    Protect your lab settings**
 
-Copy **settings.json** to a named backup before experimenting. Select **Settings → Device mode → Simulation**. Loading a file keeps the active device mode. The examples replace the full configuration, including method and station settings.
+Copy **settings.json** to a named backup before experimenting. Choose **Simulation** at the top right. Loading a file keeps the active device mode. The examples replace the full configuration, including method and station settings.
 
 **2    Load a starting layout**
 
@@ -168,7 +168,7 @@ The side decks start 68.5 mm from the base sides. Check both the inward and outw
 
 ## 6. Select the right electrodes
 
-Open Experiment → Batch. First rack slot is the starting number. Electrodes is the number of consecutive samples, even if the run crosses from one module into the next.
+Open Experiment → Batch. For consecutive seats, enter First rack slot and the count in Electrodes. For gaps or a custom order, see page 8.
 
 ![Experiment batch set to all 16 positions on a two-rack plate](rack-setup/batch.png)
 
@@ -189,7 +189,7 @@ You can select **5 × 8** or **6 × 8** in Platform. For an offline comparison, 
 
 **Why the rear row fails**
 
-The drawing fits and the nominal check passes. Transfers behind the base reach a tool direction of 180°. That exceeds the published ±135° first-axis range for a centred tool, even within the 340 mm maximum radius.
+The model flags a reach warning. Transfers behind the base reach a tool direction of 180°. That exceeds the published ±135° first-axis range for a centred tool, even within the 340 mm maximum radius.
 
 [Dobot Magician Lite specifications](https://jp.dobot-robots.com/products/education/magician-lite.html)
 
@@ -207,7 +207,7 @@ Leave the plate adjustable. Check the real gripper and cables before fixing the 
 
 **1    Check the full batch in Simulation**
 
-Set **First rack slot** to **1** and **Electrodes** to the full capacity. In **Settings → Platform**, click **Check layout from Home**. Resolve warnings, then run **Experiment → Robot rehearsal**. Check pickup, cell, rinse and return for both rows. Repeat for the actual batch.
+In **Settings → Platform**, choose **Check all seats**. Select the full queue and click **Check layout from Home**. Resolve warnings, then run **Experiment → Robot rehearsal**. Check pickup, cell, rinse and return for both rows. Repeat for the actual batch.
 
 | If you see… | What to change |
 | --- | --- |
@@ -242,3 +242,28 @@ Verify the readiness items before ticking them. Save the verified configuration.
 
 > **Evidence for these examples**
 > All four supplied profiles completed full simulated rehearsals from the example Home. Maximum planned XY radii were 323.2 mm for 1, 2 and 4 racks and 335.2 mm for 3. No hardware was tested.
+
+## 8. Pick seats across several racks
+
+Load the four-rack simulation profile. Keep all four racks installed in the plan even if only four samples will run. This example alternates controls and test samples.
+
+![Map of installed racks with four selected seats and a table of sample details](rack-setup/plate.png)
+
+**1    Choose the physical seats**
+
+On **Experiment**, click **Samples…**. Click **Clear**, then click A1, B1, A3 and B6 on the map in that order. The table shows the corresponding order numbers. Tap a seat twice to move it to the end.
+
+**2    Identify the samples**
+
+Click **Auto IDs**. Enter control for A1 and A3 in Group and test for B1 and B6. Fill the optional area in cm² and mass in mg. Click **Export CSV…** to keep a copy, then **Use batch**.
+
+**3    Verify the actual order**
+
+The queue should read 1, 9, 3, 14. Open **Order…** to edit it again. Changing First rack slot or Electrodes restores a consecutive selection. Use **Library… → Batch** to save this custom order.
+
+**4    Check the planned methods**
+
+Click the coloured summary above the plot. A CV row for * and a CA row for @test give six traces with CA only on B1 and B6. Check this exact queue from Home and rehearse in Simulation before changing devices.
+
+> **CSV import**
+> Use the header slot,id,material,area,group,replicate,mass. Only slot is required. Use one distinct address or absolute number per row. Import replaces the table. The order of the rows sets the queue.

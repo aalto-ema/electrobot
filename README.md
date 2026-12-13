@@ -8,6 +8,8 @@ PySide6 desktop workbench for a Dobot Magician Lite + MagicBox and PalmSens EmSt
 
 **First time using Electrobot?** Follow the [illustrated startup tutorial](docs/FIRST_RUN.md) or [print the seven-page PDF](docs/Electrobot-first-run.pdf). The [A1 simulation profile](profiles/A1-simulation.json) lets you practise with one electrode before setting up the lab hardware.
 
+**Setting up more racks?** Use the [illustrated rack tutorial](docs/RACK_SETUP.md) or [print the A4 guide](docs/Electrobot-rack-setup.pdf). The [simulation profiles](profiles/racks) cover 8, 16, 24 and 32 positions. The guide also shows how to split 40 or 48 samples across two runs.
+
 ![Experiment workspace](cad/ui-run.png)
 
 ## Install and start
@@ -182,7 +184,7 @@ A suggested first lab session:
 4. Verify carrier seating, immersion, release/retrieval, gripper clearance and dry WE electrical contact. Mark **Calibration → Readiness → Station poses and paths calibrated** and **Gripper, seating and dry contact verified**. Geometry changes clear the fixture flag.
 5. Connect the potentiostat, select a chemistry-appropriate CV protocol and current range, and start with one electrode. The device validates the method before any batch movement.
 
-A hardware batch turns the cell off before handling the electrode, lifts vertically at the current station before transferring at travel height, inserts/releases the carrier, waits for settling, runs the configured methods, turns the cell off, retrieves, dips in the rinse beaker, and returns to the exact original rack slot. If measurement or movement fails, it stops and records the failure; it does not automatically attempt recovery.
+A hardware batch turns the cell off before handling the electrode, follows the configured rack exit and station approaches at the taught heights, inserts/releases the carrier, waits for settling, runs the configured methods, turns the cell off, retrieves, dips in the rinse beaker, and returns to the exact original rack slot. If measurement or movement fails, it stops and records the failure; it does not automatically attempt recovery.
 
 **Stop is a software command, not a physical emergency stop.** Robot stopping is limited by the DobotLink RPC response time and controller behaviour. Workspace limits constrain endpoints; they do not model obstacles, joint limits or collision-free paths. Use the hardware emergency-stop facility when needed. The defaults are simulation placeholders and must be calibrated.
 
@@ -212,7 +214,7 @@ Provisional pickup-collar and three-finger probe-bracket STLs are in [`cad/gripp
 
 ## Placement guide and printable racks
 
-The [rectangular eight-position rack](cad/rectangular-rack/README.md) supports the fixed-contact holder on a 176 × 88 mm deck with numbered seats at 40 mm pitch. [Download the print kit](cad/rectangular-rack-print-files.zip) for the joint/seat test and complete 80 or 100 mm frame sets. Choose the frame height from the measured flange-to-tip drop. The outward slots allow manual side extraction. The app still lifts vertically to the taught travel height.
+The [rectangular eight-position rack](cad/rectangular-rack/README.md) supports the fixed-contact holder on a 176 × 88 mm deck with numbered seats at 40 mm pitch. [Download the print kit](cad/rectangular-rack-print-files.zip) for the joint/seat test and complete 80 or 100 mm frame sets. Choose the frame height from the measured flange-to-tip drop. In modular mode, Electrobot lifts the holder clear of its seat, slides the rod through the outward slot and then rises to Travel Z. Verify clearance on both sides before running.
 
 The [two-print dry trial](cad/simple-holder/README.md) combines a one-piece electrode sleeve with a removable fixed-wire cup. Its washer and seating heights match the existing rectangular rack and compact glass-cell cap design. Compare retention and resistance before making a full set.
 

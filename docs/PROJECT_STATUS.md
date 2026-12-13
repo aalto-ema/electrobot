@@ -1,6 +1,12 @@
 # Project status and open design decisions
 
-Last reviewed: 2026-12-12. Update this document when capabilities or physical evidence change. Source code describes behavior; a passing mocked test is not a lab commissioning result.
+Last reviewed: 2026-12-13. Update this document when capabilities or physical evidence change. Source code describes behavior; a passing mocked test is not a lab commissioning result.
+
+## 2026-12-13 rack setup tutorial
+
+The [rack guide](RACK_SETUP.md) includes [simulation profiles](../profiles/racks) for one through four modules. All completed full simulated rehearsals. From the example Home, peak planned XY radii were 323.2 mm for one, two and four modules and 335.2 mm for three. The four-rack example uses 90° for both side racks. The three-rack example moves the front rack and both stations because simply removing D sent some paths behind the base.
+
+Adding a rear row for five or six modules passed the nominal layout check but produced routes at 180° behind the base. Use separate batches on verified mounts until a larger layout is commissioned. No controller, physical clearance or fit checks were performed. The app defaults are unchanged.
 
 ## 2026-12-12 simplified WE contact trial
 
@@ -14,7 +20,7 @@ The preferred new setup is four eight-seat modules with a common rack and cell s
 
 Custom Home XYZ/R is available in Calibration. The installed DobotKit accepts an endpoint for its home routine. Firmware sweep, actual endpoint behaviour, side extraction, fixture clearance and electrical contact remain unverified on the physical robot. No automatic recovery movement was added.
 
-**Layout review before drilling.** From (200, 0, 0, 0), the 32-seat preset's planned route reaches 417.4 mm XY radius, beyond the [published 340 mm maximum](https://jp.dobot-robots.com/products/education/magician-lite.html). One offline candidate reached 323.2 mm for one, two or four modules. In plate mm use base (0, 0, 90°), assumed 185 × 170 mm footprint, racks (−103, −190, 0°), (103, −190, 0°), (−205, 0, 270°), (205, 0, 270°), and 110 mm station envelopes about WE (272, −155) and rinse (−272, −155). No profile change or controller check. Verify inner reach, heights, tool rotation, clearances and all routes before fixing locations.
+**Layout review before drilling.** From (200, 0, 0, 0), the 32-seat preset's planned route reaches 417.4 mm XY radius, beyond the [published 340 mm maximum](https://jp.dobot-robots.com/products/education/magician-lite.html).
 
 The cap's WE axis is 9 mm off centre. The app centres its footprint on the tool target. Allow for the offset in the envelope and index the assembled cap angle on replacement. The exported spacers only set height. Separate locating fixtures for the cell and beaker are proposed pending glass measurements.
 

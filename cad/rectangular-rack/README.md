@@ -49,7 +49,7 @@ Origin is the near left corner of the rectangular footprint at bench level. Read
 
 The deck measures 176 × 88 × 6 mm. Each 19.2 mm opening has a 1 mm lead-in chamfer and a 10 mm outward slot. A 6 mm rod has 2 mm nominal clearance per side. The seated collar cannot slide through the slot. For a **manual** side exit, lift vertically 15 mm first. The 10 mm collar plus 1 mm copper ring then clears the deck by 4 mm. Keep the rod upright and move straight toward the nearest long edge, about 40 mm from the seat centre, into a clear aisle. Reverse to return. Check the actual motion envelope with hardware and adjacent stations in place.
 
-**The existing app lifts vertically to the taught travel height.** It does not command this short lift and sideways exit. A 15 mm lift alone will leave the tip below the deck. For vertical transfer, the entire hanging electrode must clear the rack, neighboring terminals and other obstacles before crossing them. The 40 mm pitch and four columns are mechanical layout inputs. Set the robot origin and tool heights separately after mounting. No robot poses are included.
+**Modular platform mode** uses the configured unseat lift and outward slide before rising to Travel Z. Follow the [rack setup tutorial](../../docs/RACK_SETUP.md) to set the centre, orientation and exit distance of the racks. In a legacy layout with vertical extraction, the entire hanging electrode must clear the deck and adjacent obstacles before horizontal transfer. Teach the actual tool heights after mounting. The print package contains no robot poses.
 
 ## Reproduce from source
 

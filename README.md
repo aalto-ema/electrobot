@@ -6,6 +6,8 @@ Licensed under the [MIT License](LICENSE).
 
 PySide6 desktop workbench for a Dobot Magician Lite + MagicBox and PalmSens EmStat4S LR electrochemistry platform. Choose **Simulation** for development on macOS or **Hardware** for lab commissioning. The real drivers target `dobotkit 0.2.0` and `pypalmsens 2.2.0`. Automated checks use device doubles; robot rehearsal has begun in the lab, with reach-limit stopping under investigation. Full robot/potentiostat commissioning is incomplete.
 
+**First time using Electrobot?** Follow the [illustrated startup tutorial](docs/FIRST_RUN.md) or [print the seven-page PDF](docs/Electrobot-first-run.pdf). The [A1 simulation profile](profiles/A1-simulation.json) lets you practise with one electrode before setting up the lab hardware.
+
 ![Experiment workspace](cad/ui-run.png)
 
 ## Install and start

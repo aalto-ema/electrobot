@@ -6,6 +6,10 @@ Licensed under the [MIT License](LICENSE).
 
 PySide6 desktop workbench for a Dobot Magician Lite + MagicBox and PalmSens EmStat4S LR electrochemistry platform. Choose **Simulation** for development on macOS or **Hardware** for lab commissioning. The real drivers target `dobotkit 0.2.0` and `pypalmsens 2.2.0`. Automated checks use device doubles; robot rehearsal has begun in the lab, with reach-limit stopping under investigation. Full robot/potentiostat commissioning is incomplete.
 
+**[Operator manual](docs/MANUAL.md)** · [Printable PDF](docs/Electrobot-manual.pdf) · [Three-slot simulation profile](profiles/three-slot-methods-simulation.json)
+
+Jump to [measurement sequences](docs/MANUAL.md#p9), [OCP screening](docs/MANUAL.md#p10), [camera setup](docs/MANUAL.md#p11), [image comparison](docs/MANUAL.md#p12), [analysis](docs/MANUAL.md#p13), [recovery](docs/MANUAL.md#p15), [workspace mapping](docs/MANUAL.md#p17) or the [field index](docs/MANUAL.md#p24).
+
 **First time using Electrobot?** Follow the [illustrated startup tutorial](docs/FIRST_RUN.md) or [print the seven-page PDF](docs/Electrobot-first-run.pdf). The [A1 simulation profile](profiles/A1-simulation.json) lets you practise with one electrode before setting up the lab hardware.
 
 **Setting up more racks?** Use the [illustrated rack tutorial](docs/RACK_SETUP.md) or [print the A4 guide](docs/Electrobot-rack-setup.pdf). The [simulation profiles](profiles/racks) cover 8, 16, 24 and 32 positions. The guide also shows how to split 40 or 48 samples across two runs.
@@ -81,11 +85,11 @@ For a robot-only rehearsal, disconnect the WE lead from an independently control
 
 The main page includes batch name, first rack slot, number of electrodes, CV cycle count, start/end and vertex potentials, scan rate, settling time, and rinse settings. It also contains device connection status, start/stop controls, per-electrode progress, a CV plot, a compact camera preview with snapshots, and the activity log. The right column starts alongside the experiment settings and contains the taller live robot view and electrode queue. The lower-left area holds the CV plot and camera/activity in resizable columns. Drag the dividers to adjust their widths.
 
-The camera is independent of robot/potentiostat mode: a real camera can be used during a simulated batch. No pickup detection or camera-based recovery is implemented yet.
+Camera preview and snapshots work independently in Simulation and Hardware. In Hardware the optional [pickup and retrieval comparison](docs/MANUAL.md#p12) checks a fresh frame against a reference PNG. A mismatch stops the run for inspection. The app cannot verify retention or retry a pickup automatically.
 
 The plot overlays electrodes or shows a selected electrode. Displayed points are decimated for long batches so the UI remains responsive; CSV exports retain every received sample. Pause/resume is available in simulation. Hardware pause is disabled because interrupting a CV sweep would change the experiment; use Stop to abort.
 
-Native PalmSens CV returns to its start potential, so the UI has a combined **Start / end** setting. The simulator follows that same protocol. The reference label, potential step, fixed current range, mains frequency and simulation multiplier live under Settings → Measurement defaults.
+Native PalmSens CV returns to its start potential, so the UI has a combined **Start / end** setting. The simulator follows that same protocol. The reference label, potential step, fixed current range, mains frequency and simulation multiplier live under Settings → Measurement → Defaults.
 
 ## Screening workflow
 
@@ -192,13 +196,13 @@ The pneumatic gripper pump is turned off by device disconnection. After a stop, 
 
 ## Data and failure records
 
-Every batch creates a unique folder under `runs/` with the configuration snapshot, `events.json`, `summary.json`, and per-electrode CSVs. Hardware acquisition also saves the SDK JSON Lines stream. CSV current is normalized to µA and potential to V; unsupported units fail the measurement rather than being mislabelled. CV and LSV use nominal sample time from step size and scan rate. CA and OCP use the SDK time channel. See `time_source` in each file. Simulation uses protocol timestamps. `synthetic` identifies simulated versus measured values.
+After initial checks, Electrobot creates a timestamped folder under `runs/` with the configuration, environment, event records and summary. Measurements produce a CSV for each trace. Rehearsals omit measurement files. Hardware acquisition also saves the SDK JSON Lines stream. CSV current is normalized to µA and potential to V; unsupported units fail the measurement rather than being mislabelled. CV and LSV use nominal sample time from step size and scan rate. CA and OCP use the SDK time channel. See `time_source` in each file. Simulation uses protocol timestamps. `synthetic` identifies simulated versus measured values.
 
 CSV rows are flushed as they arrive. Partial measurements survive cancellation and are marked stopped/failed. Failed cell-off or robot-stop cleanup is recorded explicitly. No retrieval or rinse proceeds after measurement failure. Summary grip state represents commands, not detected electrode presence.
 
-## Initial defaults and cap concept
+## Legacy cap concept
 
-- Three electrodes, five-column rack, 22 mm pitch.
+The active modular platform uses four eight-seat racks at 40 mm pitch in a fresh installation. The following dimensions describe the separate legacy cap editor.
 - Rod Ø6 × 100 mm, Ø12 mm carrier shoulder, tip 50 mm below shoulder.
 - Nominal 100 mL low-form beaker: Ø50 × 70 mm; assumed rim Ø53 mm **must be measured**.
 - Cap: 4 mm plate, 6 mm outer skirt, 3 mm wall, 0.8 mm diametral rim clearance.
@@ -206,7 +210,7 @@ CSV rows are flushed as they arrive. Partial measurements survive cancellation a
 - Target immersion 15 mm requires liquid 35 mm below the shoulder (31 mm below plate underside). Volume alone does not fix immersion.
 - CV: 0 → +0.5 → −0.5 → +0.5 → −0.5 → 0 V, two cycles, 100 mV/s, 5 mV step, 100 µA range; 2 s settling; three rinse dips at 1 s per dip. These are simulation examples, not a validated electrochemical method.
 
-`cad/cell_cap.stl` is a closed solid in mm; `cad/cell_cap.scad` is editable OpenSCAD. Export updated geometry from Settings → Cell & carrier or run `python -m electrobot.cad`. `cad/cap_sketch.svg` shows the concept.
+`cad/cell_cap.stl` is a closed solid in mm; `cad/cell_cap.scad` is editable OpenSCAD. Export updated geometry in legacy layout from Settings → Advanced → Cell & carrier or run `python -m electrobot.cad`. `cad/cap_sketch.svg` shows the concept.
 
 The cap has a surrounding locating skirt and open spout notch/vent. The carrier shoulder rests on the plate; the tapered opening guides the WE. RE/CE openings need separate compatible collars/clamps. The cap model does not include electrical contacts or gripper parts. Measure glassware and electrode lengths before printing. Print flat upper face on the bed, skirt upward. Choose materials for the actual electrolyte and temperature; FDM parts can contaminate sensitive measurements. Keep the cap vented and fix the beaker externally.
 

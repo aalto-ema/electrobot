@@ -2,6 +2,10 @@
 
 Last reviewed: 2026-12-13. Update this document when capabilities or physical evidence change. Source code describes behavior; a passing mocked test is not a lab commissioning result.
 
+## 2026-12-13 operator manual
+
+The [operator manual](MANUAL.md) covers the modular and legacy controls. Its [three-slot simulation](../profiles/three-slot-methods-simulation.json) completed nine traces across four methods. Tightening the simulated OCP span to 0.001 V stopped after the first OCP, before CV. The camera exercise used a synthetic feed and local PNGs. The same target scored about 3.52 after camera-frame and PNG conversion on the test computer. Verify thresholds with real images from both pickup and retrieval before enabling hardware checks.
+
 ## 2026-12-13 rack setup tutorial
 
 The [rack guide](RACK_SETUP.md) includes [simulation profiles](../profiles/racks) for one through four modules. All completed full simulated rehearsals. From the example Home, peak planned XY radii were 323.2 mm for one, two and four modules and 335.2 mm for three. The four-rack example uses 90° for both side racks. The three-rack example moves the front rack and both stations because simply removing D sent some paths behind the base.

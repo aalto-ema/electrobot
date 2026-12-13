@@ -1,6 +1,6 @@
 # Architecture and change map
 
-This document maps implementation responsibilities. User setup and operation belong in the [README](../README.md); current physical assumptions belong in [Project status](PROJECT_STATUS.md).
+This document maps implementation responsibilities. The [operator manual](MANUAL.md) covers controls and worked examples. The [README](../README.md) covers installation and development. [Project status](PROJECT_STATUS.md) tracks physical assumptions.
 
 ## Screening contracts
 

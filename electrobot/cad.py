@@ -3,8 +3,6 @@ from pathlib import Path
 
 def scad(s):
     s.validate()
-    inner=s.rim_diameter+s.cap_clearance
-    outer=inner+2*s.cap_wall
     bore=s.rod_diameter+s.we_clearance
     return f'''// Electrobot cap concept. Measure actual rim before printing.
 // Print flat face down / skirt up; lead-in faces down during printing.

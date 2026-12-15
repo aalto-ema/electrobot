@@ -2,6 +2,7 @@ import sys,time,tempfile,json
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+from ui_capture import capture
 from PySide6.QtWidgets import QApplication,QMessageBox
 from PySide6.QtGui import QImage,QColor
 from electrobot.app import Window,STYLE
@@ -32,7 +33,7 @@ w.nav.setCurrentRow(2)
 for width,height,tag in [(1440,960,'platform'),(1120,760,'platform-compact')]:
     w.resize(width,height); app.processEvents()
     assert w.platform_editor.plan.isVisible() and w.width()<=width
-    w.grab().save(f'cad/ui-{tag}.png')
+    capture(w,f'ui-{tag}.png')
 w.submit('check_layout'); idle(30)
 assert 'nominal layout' in w.platform_editor.report.text()
 from electrobot.placement_pdf import export_placement_pdf
@@ -40,7 +41,7 @@ assert export_placement_pdf(w.read_settings(),Path(session.name,'plate.pdf')).st
 w.settings_tabs.setCurrentIndex(1)
 w.robot_sections.setCurrentIndex(4); app.processEvents()
 assert w.fields['home_x'].isVisible()
-w.grab().save('cad/ui-home.png')
+capture(w,'ui-home.png')
 w.robot_sections.setCurrentIndex(0)
 w.settings_tabs.setCurrentIndex(0)
 w.platform_editor.resize_rack(1)
@@ -66,11 +67,11 @@ assert w.read_settings().route_simplification and w.read_settings().continuous_m
 w.nav.setCurrentRow(2); w.settings_tabs.setCurrentIndex(1); app.processEvents()
 w.robot_sections.setCurrentIndex(1); app.processEvents()
 assert w.fields['continuous_motion'].isVisible()
-w.grab().save('cad/ui-transfer-options.png')
+capture(w,'ui-transfer-options.png')
 w.resize(1120,760); app.processEvents()
 w.robot_sections.setCurrentIndex(1); app.processEvents()
 assert w.fields['continuous_motion'].isVisible()
-w.grab().save('cad/ui-transfer-options-compact.png')
+capture(w,'ui-transfer-options-compact.png')
 w.robot_sections.setCurrentIndex(0)
 w.resize(1440,960); w.calibration_scroll.verticalScrollBar().setValue(0); w.apply_settings(initial)
 
@@ -89,9 +90,9 @@ assert w.current_pose==pose_before and not w.validation_issues
 assert w.queue_table.rowCount()==32
 assert not w.fields['calibrated'].isChecked() and not w.fields['fixture_verified'].isChecked()
 w.nav.setCurrentRow(2); w.settings_tabs.setCurrentIndex(1); app.processEvents()
-w.grab().save('cad/ui-screening-32.png')
-w.resize(1120,760); app.processEvents(); w.grab().save('cad/ui-screening-32-compact.png')
-w.settings_tabs.setCurrentIndex(4); w.advanced.setCurrentIndex(0); app.processEvents(); w.grab().save('cad/ui-workspace-optional.png')
+capture(w,'ui-screening-32.png')
+w.resize(1120,760); app.processEvents(); capture(w,'ui-screening-32-compact.png')
+w.settings_tabs.setCurrentIndex(4); w.advanced.setCurrentIndex(0); app.processEvents(); capture(w,'ui-workspace-optional.png')
 for axis in ('x','y','z','radius'):
     low,high=[w.fields[f'workspace_{axis}_{end}'] for end in ('min','max')]
     assert low.isVisible() and low.y()==high.y() and low.x()<high.x()
@@ -100,17 +101,17 @@ assert w.workspace_scroll.horizontalScrollBar().maximum()==0
 w.resize(1440,960); w.apply_settings(initial)
 
 for i in range(3):
-    w.nav.setCurrentRow(i); app.processEvents(); w.grab().save(str(Path('cad')/f'ui-{i}.png'))
+    w.nav.setCurrentRow(i); app.processEvents(); capture(w,f'ui-{i}.png')
 for index in range(w.settings_tabs.count()):
     w.settings_tabs.setCurrentIndex(index); app.processEvents()
-    if index<6: w.grab().save(f'cad/ui-settings-{index}.png')
+    if index<6: capture(w,f'ui-settings-{index}.png')
 for index,scroll,diagram in ((1,w.calibration_scroll,w.calibration_diagram),(4,w.workspace_scroll,w.workspace_diagram)):
     w.settings_tabs.setCurrentIndex(index); app.processEvents()
     diagram_top=diagram.mapTo(w,diagram.rect().topLeft())
     scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum()); app.processEvents()
     assert diagram.isVisible() and diagram.mapTo(w,diagram.rect().topLeft())==diagram_top
     assert diagram.visibleRegion().boundingRect()==diagram.rect()
-    w.grab().save(f'cad/ui-settings-{index}-scrolled.png')
+    capture(w,f'ui-settings-{index}-scrolled.png')
     scroll.verticalScrollBar().setValue(0)
 w.nav.setCurrentRow(1); w.submit('jog',(0,1)); idle(); assert w.current_pose['x']==201
 assert w.experiment_tracker.pose==w.current_pose==w.manual_tracker.pose
@@ -129,8 +130,8 @@ assert w.progress.value()==3 and w.state.text()=='Completed'
 assert w.start.isEnabled() and len(w.plot.data[2])>0 and set(w.plot.data)=={2,3,4}
 assert w.queue_table.item(2,2).text()=='Done'
 w.statusBar().clearMessage()
-w.grab().save('cad/ui-run.png')
-w.resize(1280,900); app.processEvents(); w.grab().save('cad/ui-compact.png')
+capture(w,'ui-run.png')
+w.resize(1280,900); app.processEvents(); capture(w,'ui-compact.png')
 assert w.width()<=1280 and w.height()<=900,(w.width(),w.height())
 w.resize(1120,760); app.processEvents()
 assert w.setup_tabs.isVisible()
@@ -179,7 +180,7 @@ with tempfile.TemporaryDirectory() as d:
     assert abs(w.fields['rack_radius'].value()-math.hypot(w.current_pose['x'],w.current_pose['y']))<.01
     w.fields['safe_z'].setValue(w.current_pose['z']+5)
     w.nav.setCurrentRow(2); w.settings_tabs.setCurrentIndex(1); app.processEvents()
-    w.grab().save('cad/ui-radial-settings.png')
+    capture(w,'ui-radial-settings.png')
     with patch.object(module.QFileDialog,'getSaveFileName',return_value=(str(Path(d)/'placement.pdf'),'PDF')): w.export_placement()
     assert Path(d,'placement.pdf').read_bytes().startswith(b'%PDF')
     with patch.object(module.QFileDialog,'getExistingDirectory',return_value=d): w.export_rack()
@@ -193,11 +194,11 @@ with tempfile.TemporaryDirectory() as d:
     assert any('Rack slots need' in m for _,m in w.validation_issues)
     w.use_lattice(); app.processEvents()
     assert not any('Rack slots need' in m for _,m in w.validation_issues)
-    w.grab().save('cad/ui-rack-design.png')
+    capture(w,'ui-rack-design.png')
     top=w.rack_diagram.mapTo(w,w.rack_diagram.rect().topLeft())
     w.rack_scroll.verticalScrollBar().setValue(w.rack_scroll.verticalScrollBar().maximum()); app.processEvents()
     assert w.rack_diagram.mapTo(w,w.rack_diagram.rect().topLeft())==top
-    w.grab().save('cad/ui-rack-design-scrolled.png')
+    capture(w,'ui-rack-design-scrolled.png')
     with patch.object(module.QFileDialog,'getExistingDirectory',return_value=d): w.export_rack()
     meta=json.loads(Path(d,'rack_manifest.json').read_text())
     assert meta['design']=='collar-supported modular lattice' and Path(d,'rack_foot.stl').exists() and Path(d,'pickup_holder.stl').exists()
@@ -214,7 +215,7 @@ with tempfile.TemporaryDirectory() as d:
 # Hardware mode must not implicitly connect, home or move either device.
 w.mode.setCurrentIndex(1); idle(); assert not w.device_state['robot'] and not w.device_state['potentiostat']
 assert not w.start.isEnabled() and not w.device_state['homed']
-w.grab().save('cad/ui-hardware.png')
+capture(w,'ui-hardware.png')
 w.mode.setCurrentIndex(0); idle()
 w.close(); deadline=time.monotonic()+3
 while w.worker.isRunning() and time.monotonic()<deadline:

@@ -2,9 +2,9 @@
 import json,math,sys,tempfile,time
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+from ui_capture import capture
 from PySide6.QtWidgets import QApplication,QMessageBox
 import electrobot.app as app_module
 import electrobot.worker as worker_module
@@ -36,7 +36,7 @@ with patch.object(DobotRobot,'LIMIT_QUERY_INTERVAL',0),tempfile.TemporaryDirecto
         assert wizard.fields['rack_z'].value()==0 and not wizard.confirm.isChecked()
         wizard.confirm.setChecked(True)
         assert wizard.find.isEnabled()
-        wizard.grab().save('cad/ui-layout-teaching.png')
+        capture(wizard,'ui-layout-teaching.png')
         arm.limited=lambda p:math.hypot(p['x'],p['y'])<190 or math.hypot(p['x'],p['y'])>310
         before=w.read_settings()
         wizard.find.click(); idle()
@@ -45,8 +45,8 @@ with patch.object(DobotRobot,'LIMIT_QUERY_INTERVAL',0),tempfile.TemporaryDirecto
         assert w.read_settings()==before  # Preview never applies automatically.
         assert w.device_state['homed']
         assert not any(c=='clear' or isinstance(c,tuple) and c[0] in ('move','home','grip') for c in arm.calls[calls:])
-        wizard.grab().save('cad/ui-layout-preview.png')
-        wizard.resize(850,680); app.processEvents(); wizard.grab().save('cad/ui-layout-preview-compact.png')
+        capture(wizard,'ui-layout-preview.png')
+        wizard.resize(850,680); app.processEvents(); capture(wizard,'ui-layout-preview-compact.png')
         assert wizard.width()<=850 and wizard.height()<=680
         assert not wizard.apply.isEnabled()
         wizard.review.setChecked(True); wizard.apply.click(); app.processEvents()

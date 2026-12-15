@@ -1,0 +1,162 @@
+# Engineering notes and earlier designs
+
+Use the [operator manual](MANUAL.md) for current controls and the [rack guide](RACK_SETUP.md)
+for new installations. These notes retain bench observations, earlier fixtures and design references.
+
+### Home and recovery
+
+**Settings → Calibration → Home** edits the final XYZ/R of the controller homing routine. The default is (200, 0, 0, 0). Enter a destination or copy a current homed pose and save. **Manual robot → Home robot** explicitly runs homing. The controller controls the sweep to the endpoint. A valid endpoint cannot establish clearance along that sweep.
+
+A rejected target before any motion or grip can retain homing when the idle, empty arm reports no alarms. Adjust the target and recheck the route. An actual stop, alarm clear, loss of reference or failed movement requires inspection and explicit homing. Never home with an electrode in the gripper.
+
+## Optional workspace limits and 32-electrode preset
+
+**Settings → Advanced → Workspace → Bounds & checks → Enforce configured bounds** is off by default, including when loading older profiles without this option. With it off, saved XYZ limits and the radial band do not restrict manual moves, rehearsal or experiments. Enable it to impose a smaller application workspace. Bounds remain stored when disabled. The diagrams hide inactive bounds and show their disabled status; saved controller maps remain advisory. Applying a map does not enable bounds automatically.
+
+Controller pose-limit checks remain enabled by default and independent of this switch. Controller rejections, runtime alarms, stall/timeout handling, Stop, homing and hardware readiness checks remain in place. Disabling application bounds does not establish physical clearance or remove the existing tool-rotation/input validation.
+
+Use **Settings → Calibration → Layouts & presets → 32-electrode screening preset**, or load [`profiles/screening-32-provisional.json`](../profiles/screening-32-provisional.json). This is a configurable starting layout, not a commissioned route:
+
+- 32 electrodes: two radial rows of 16, at radii 210 and 250 mm.
+- Slots advance in 10° steps from −75° to +75° in each row.
+- Cell XYZ: (140, −70, 0) mm; rinse XYZ: (140, 70, 0) mm.
+- Rack gripping Z: 0 mm; Travel Z: 40 mm; tool R: 0°.
+
+The UI preset preserves device connections, acquisition parameters and manufacturing dimensions, turns application bounds off, and clears calibration/fixture readiness. It sends no motion and does not overwrite a saved profile until you save. The downloadable JSON is a complete example with default device/protocol/manufacturing settings. The original small startup layout remains available; existing saved coordinates are not replaced automatically. Teach actual gripping, seating, dipping and travel heights, and check the complete controller route and physical fixture clearance before use. Larger custom holders may require increased slot spacing.
+
+## Find a controller-accepted layout
+
+The radial search and map-based grid fitting below are for legacy layouts. Use Platform for installed modules.
+
+Open **Manual robot → Find a working layout…** or the same button in **Settings → Calibration → Layouts & presets**. This replaces coordinate guessing with a guided controller search without movement:
+
+1. Connect and explicitly home in Hardware. In the wizard, use **Go to Manual robot** to jog to each fixture, reopen the wizard, and capture rack pickup Z, cell XYZ, rinse XYZ and clearance/Travel Z from fresh feedback. Previously taught values can also be entered. Confirm that the clearance height clears the fixtures with the electrode attached. The common tool R is entered separately.
+2. Choose the electrode count (for example 32) and minimum spacing. Click **Find layout · no movement**. The taught cell/rinse positions and all four heights remain fixed. No movement or gripper commands are sent.
+3. Review the proposed radial rack and green transfer routes. Confirm the review, then **Apply layout and routes** and **Save configuration**. Application clears calibration/fixture readiness. Verify the physical layout and mark readiness before rehearsal.
+
+The search samples radii 120–340 mm at 20 mm intervals and angles −90° to +90° at 5° intervals, with up to four regular rack rows. It respects enabled application bounds, carrier spacing and approximate beaker/holder footprints. Every graph edge and vertical stroke is checked using the controller at the configured route sample spacing. A rejected straight chord can therefore be replaced by accepted intermediate segments around the base. Query errors/unsupported firmware abort; cancellation leaves the existing profile unchanged and does not stop/clear an otherwise idle robot. The search has a 16,000-query ceiling.
+
+If the requested count does not fit, the wizard previews the best smaller regular rack found in that sampled search; it does not claim the robot's absolute maximum capacity. If a taught cell/rinse vertical stroke or the initial lift is rejected, it names that stage and rejected XYZ/R. Teach another position or clearance height and search again: the wizard never lowers the taught clearance automatically. Disconnected sampled regions are reported explicitly.
+
+Applied profiles store the transfer network and its settings signature. **Check planned route**, **Rehearse** and experiments use the same lift/waypoint/lower sequence. Hardware rechecks the actual planned route before handling and each movement segment against current controller feedback. Geometry/route-setting changes mark the plan stale and prevent using it; rerun the wizard or explicitly **Remove transfer plan · use straight transfers**. Moving the robot away from the saved network also requires replanning. You can rehearse a smaller subset of the planned rack or change the measurement/rinse protocol without repeating the layout search. Selecting slots beyond the planned rack requires a new plan. Manual jog/absolute targets remain direct commands; they do not use the experiment transfer network.
+
+Controller acceptance at samples is not continuous-path, obstacle, cable or swept-gripper clearance. No hardware fit or physical route is certified by the wizard. Simulation does not invent controller reach; it can replay a saved plan as simulated movement.
+
+## Transfer motion options
+
+**Settings → Calibration → Motion** has two independent checkboxes, both off by default:
+
+- **Route simplification:** before hardware handling, query candidate shortcut segments and remove unnecessary intermediate waypoints. Rejected shortcuts retain the original route around the limit. For an existing layout, enable this and run **Manual robot → Check planned route** to prepare the shortcuts without moving, then save configuration. New wizard searches also compile shortcuts when enabled. Hardware batches reuse saved shortcuts and check the actual route again; simulation uses only already saved shortcuts and never invents controller acceptance. Turn the checkbox off to use the original graph.
+- **Continuous motion (queued transfers):** send horizontal MOVL waypoints ahead of execution, rather than wait/verify at each intermediate point. A rolling window holds at most 16 outstanding commands and respects reported queue space. The arm still finishes and verifies each clearance lift, final horizontal endpoint and descent before any gripper action. Stop, alarms, progress monitoring and timeouts remain active. Unsupported queue-space feedback produces an explicit error; there is no silent fallback.
+
+This is **queued point-to-point motion, not native CP corner blending**. It removes Electrobot's per-waypoint waiting overhead, but the controller may still decelerate or stop at corners, and communication can affect queue continuity. The pinned Python SDK supports queued `MOVL_XYZ`; the reviewed [DobotLink Lite virtual-controller source](https://github.com/Dobot-Arm/DobotLink/blob/80c6ad78010721648ad671cc47320604d303f1d9/Plugins/MagicDevicePlugin/magicianlite_virtual/src/runtime/dcps/cmd.cpp) has an unimplemented CP motion handler, so native CP blending is not assumed. Actual smoothness on the lab controller remains unverified.
+
+Both options preserve the taught heights and station stops. Changing either clears calibration readiness. Simplification needs controller pose checks and a saved layout plan; for a direct single-segment transfer there are no intermediate waypoints to remove.
+
+### Reach limits and fault feedback
+
+The arm's reachable XY area depends on Z and its joint configuration. A point inside the entered XYZ bounds and radial band is not necessarily reachable. Before a hardware experiment/rehearsal, Electrobot now asks the controller's **CheckPoseLimit** command about the planned handling route without moving: the initial lift, rack/cell/rinse approach heights, transfers at Travel Z, and intermediate straight-line samples. Manual moves receive the same sampled check. The default spatial spacing is 10 mm, with extra angular and closest-radius samples; this is not continuous-path or obstacle/collision validation.
+
+To test your configuration separately, connect and home, then use **Manual robot → Check planned route · no motion**, or **Settings → Advanced → Workspace → Bounds & checks → Check planned route · no motion**. The route check is cancellable between controller calls and can take time for many electrodes. Changing settings makes the old result stale; hardware runs always preflight again. If the firmware cannot answer this command, the UI reports it and blocks enabled preflight. **Settings → Advanced → Workspace → Bounds & checks → Controller & fixtures** allows explicit disabling of the controller check, adjustment of sample spacing and adjustment of the no-progress timeout; disabling it reduces protection and leaves the entered bounds plus runtime diagnostics. No software IK model or theoretical reach envelope is silently substituted.
+
+During movement, the worker polls controller alarms and reported pose. If the robot reports an alarm or an unfinished move makes no reported progress for **5 s** by default, the software stops/clears its queue, preserves the gripper command, and requires homing before further motion. A stall is labelled a possible limit/obstruction/controller problem, not a confirmed mechanical diagnosis. Unavailable alarm feedback blocks automated handling when detected. Manual operations retain the progress watchdog and motion timeout. Software response still depends on RPC latency and is not an emergency-stop mechanism.
+
+Both **Experiment** and **Manual robot** retain the requested target and actual reported XYZ, plus a visible fault banner. **Robot diagnostic details… / Diagnostic details…** opens the full report, including R/joint angles when reported, numeric alarm IDs, raw alarm response, rejected preflight sample and a **Copy diagnostic report** button. Fault messages also appear in Activity; hardware runs save `robot-diagnostics.json` alongside events and summary. Manual faults without a run folder can be copied from the dialog.
+
+For recovery, inspect the robot and route first. **Manual robot → Clear controller alarms** explicitly stops/clears the queue and sends the alarm-clear command, without moving or releasing the gripper. It does not rehome or resume. Then home using the verified homing path and recheck the corrected route. A rejected non-moving check can be corrected and checked again without automatic recovery motion. The new controller queries/alarm handling are tested with mocks; support and interpretation must still be checked against the lab firmware.
+
+## Hardware operation
+
+A hardware batch turns the cell off before handling the electrode, follows the configured rack exit and station approaches at the taught heights, inserts/releases the carrier, waits for settling, runs the configured methods, turns the cell off, retrieves, dips in the rinse beaker, and returns to the exact original rack slot. If measurement or movement fails, it stops and records the failure; it does not automatically attempt recovery.
+
+**Stop is a software command, not a physical emergency stop.** Robot stopping is limited by the DobotLink RPC response time and controller behaviour. Workspace limits constrain endpoints; they do not model obstacles, joint limits or collision-free paths. Use the hardware emergency-stop facility when needed. The defaults are simulation placeholders and must be calibrated.
+
+The pneumatic gripper pump is turned off by device disconnection. After a stop, secure any held electrode and open the gripper before disconnecting or closing. The UI blocks disconnect/close while the hardware gripper is commanded closed; closing during a hardware operation first requests a stop and leaves the app available for recovery.
+
+## Data and failure records
+
+After initial checks, Electrobot creates a timestamped folder under `runs/` with the configuration, environment, event records and summary. Measurements produce a CSV for each trace. Rehearsals omit measurement files. Hardware acquisition also saves the SDK JSON Lines stream. CSV current is normalized to µA and potential to V; unsupported units fail the measurement rather than being mislabelled. CV and LSV use nominal sample time from step size and scan rate. CA and OCP use the SDK time channel. See `time_source` in each file. Simulation uses protocol timestamps. `synthetic` identifies simulated versus measured values.
+
+CSV rows are flushed as they arrive. Partial measurements survive cancellation and are marked stopped/failed. Failed cell-off or robot-stop cleanup is recorded explicitly. No retrieval or rinse proceeds after measurement failure. Summary grip state represents commands, not detected electrode presence.
+
+## Legacy cap concept
+
+The active modular platform uses four eight-seat racks at 40 mm pitch in a fresh installation. The following dimensions describe the separate legacy cap editor.
+- Rod Ø6 × 100 mm, Ø12 mm carrier shoulder, tip 50 mm below shoulder.
+- Nominal 100 mL low-form beaker: Ø50 × 70 mm; assumed rim Ø53 mm **must be measured**.
+- Cap: 4 mm plate, 6 mm outer skirt, 3 mm wall, 0.8 mm diametral rim clearance.
+- WE bore Ø6.6 mm, Ø10 mm / 2 mm deep conical guide; RE Ø8 and CE Ø6 openings at ±14 mm.
+- Target immersion 15 mm requires liquid 35 mm below the shoulder (31 mm below plate underside). Volume alone does not fix immersion.
+- CV: 0 → +0.5 → −0.5 → +0.5 → −0.5 → 0 V, two cycles, 100 mV/s, 5 mV step, 100 µA range; 2 s settling; three rinse dips at 1 s per dip. These are simulation examples, not a validated electrochemical method.
+
+`cad/cell_cap.stl` is a closed solid in mm; `cad/cell_cap.scad` is editable OpenSCAD. Export updated geometry in legacy layout from Settings → Advanced → Cell & carrier or run `python -m electrobot.cad`. `cad/cap_sketch.svg` shows the concept.
+
+The cap has a surrounding locating skirt and open spout notch/vent. The carrier shoulder rests on the plate; the tapered opening guides the WE. RE/CE openings need separate compatible collars/clamps. The cap model does not include electrical contacts or gripper parts. Measure glassware and electrode lengths before printing. Print flat upper face on the bed, skirt upward. Choose materials for the actual electrolyte and temperature; FDM parts can contaminate sensitive measurements. Keep the cap vented and fix the beaker externally.
+
+Provisional pickup-collar and three-finger probe-bracket STLs are in [`cad/gripper`](../cad/gripper/README.md), with editable JSON dimensions and a Python generator. Their mounting geometry has not been fitted to the physical gripper. The measurement checklist, print notes and separate metal components are documented there. The provisional 24 mm flange also requires a larger rack pitch than the current 22 mm default. This design requires a hold-during-CV sequence, which is not yet implemented.
+
+## Placement guide and printable racks
+
+The [rectangular eight-position rack](../cad/rectangular-rack/README.md) supports the fixed-contact holder on a 176 × 88 mm deck with numbered seats at 40 mm pitch. [Download the print kit](../cad/rectangular-rack-print-files.zip) for the joint/seat test and complete 80 or 100 mm frame sets. Choose the frame height from the measured flange-to-tip drop. In modular mode, Electrobot lifts the holder clear of its seat, slides the rod through the outward slot and then rises to Travel Z. Verify clearance on both sides before running.
+
+The [two-print dry trial](../cad/simple-holder/README.md) combines a one-piece electrode sleeve with a removable fixed-wire cup. Its washer and seating heights match the existing rectangular rack and compact glass-cell cap design. Compare retention and resistance before making a full set.
+
+For the user-selected fixed-contact holder, [`cad/fixed-contact-prototype`](../cad/fixed-contact-prototype/README.md) contains the split holder, removable two-bar insert, wiring cover, dry bench stand and fit coupons, with individual and combined STL plates. The design uses an 8 × 14 × 1 mm copper washer, two 5 × 10 × 1 mm copper tabs and symmetric internal wire routes. These metal parts are purchased; the kit is for manual dry fit/contact testing and has not been adapted to a measured cell cap.
+
+[`cad/robot-cell-cap`](../cad/robot-cell-cap/README.md) adds a photo-informed 55 mm-flange glass-cell cap prototype with a replaceable trial screw-in base, two RE/CE ports, two gas passages and a raised socket for a compact 36 mm-flange version of the contact insert. It includes thread fit gauges and assembly STLs. The approximately 43 mm × 2 mm glass thread and small black-fitting thread are user estimates; gauge fit, gasket/retention, immersion and materials remain unverified.
+
+Settings → **Export placement PDF** creates an A4 landscape overview, a complete station/slot coordinate checklist, and tiled **1:1 placement templates**. Print at 100% / Actual size and verify each 50 mm scale line. Trim at tile frames and assemble with tile row increasing along +Y. The guide marks the robot's XY datum and directions, not an unmeasured physical base footprint. Beaker outlines use the entered cell and rinse diameters and assume the cell WE axis is central. Z values are robot tool positions, not heights inferred from the printed rack or bench. Physical clearances and actual tool offsets still require calibration. Export uses Qt's PDF writer, so there is no additional Python dependency.
+
+Settings → Calibration → Rack & stations → **Arrangement** selects rectangular or radial geometry. In radial mode, First row radius and Slot 1 angle are measured about the robot XY origin; positive angles turn from +X toward +Y. Columns means slots per arc row, Angle between slots gives angular spacing, and Slot pitch gives the radial spacing between rows. First-slot X/Y are ignored. Teaching the first rack slot updates radius/angle/Z in radial mode. The compact rehearsal preset returns to rectangular layout. Slot mapping is shared by movement, diagrams, PDF and CAD. Calibration checks include socket/carrier separation; a full row spanning 360 degrees is rejected. Radial racks do not imply collision-free transfers between slots.
+
+Settings → **Rack design** contains the printing settings and a live holder-seat/top-view schematic that stays visible while the fields scroll. Existing profiles retain the legacy blind-socket design. **Use lattice and allow holder spacing** selects the optimized design and widens pitch/angular spacing if necessary, without commanding movement; calibration and fixture readiness are cleared. The lattice supports the pickup holder bottom in a shallow recess, leaving the body, upper flange and contact accessible while the rod hangs through a clearance opening. Adjust holder body/flange, rod insertion, contact/wire openings, locating clearance/depth, ribs, hanging length, tip clearance, foot columns/pegs and printer dimensions here. Rod diameter/length remain shared with Cell & carrier. Hanging length must cover rod length minus insertion, including any additional active-tip projection; the defaults are 100 − 13 = 87 mm and 10 mm tip clearance. Cell cap and probe-bracket compatibility still need separate confirmation.
+
+**Export rack printing files** creates separate STL files for top modules, reusable fork feet, pickup holders and an optional single-seat fit coupon, plus `ASSEMBLY.md` and a manifest with print quantities, part dimensions, geometry IDs, assembly origins and rotations. Complete rows through the last selected slot are exported, including inactive end-of-row slots. Each top contains up to the configured number of seats; identical rotated shapes share one file with a quantity. Exports reject parts larger than the configured printer XY area: reduce slots per module if necessary. Printer Z capacity and slicer/support choices still need checking. Feet use removable paired pegs with adjustable clearance, not locking joints. Secure independent modules to the bench and test stiffness and pickup with dummy electrodes before use. Start by printing the fit coupon, one foot and one holder. The metal pad, conductor and rod-retention screw are separate components; the screw pilot is not threaded.
+
+To expand a rack, preserve slot coordinates, spacing, module size and interface dimensions, then add rows or complete modules. Existing full tops can be reused; changed partial modules or changed curvature may need replacements. Feet can be reused while their height and interface remain unchanged. The new [`cad/modular-example`](../cad/modular-example) contains a 24-electrode radial rack: three different top files printed twice each, 18 identical feet and 24 holders. Its largest top is approximately 182 × 60 × 6 mm. **Teach gripping Z and travel height after assembling any rack**: physical seat height does not determine the robot tool pose. Material/stiffness and gripper fit remain provisional; the schematic and geometric checks do not certify hardware performance.
+
+The **legacy blind-socket design** still exports its connected base, upright sockets and OpenSCAD source. Diameter, depth, wall, post height and base dimensions are now on Rack design. It assumes a carrier shoulder resting on the socket lip, with the active tip suspended above the floor; a bare rod may rest on its tip. Flag-electrode inserts are not supported yet.
+
+The [`cad/radial-example`](../cad/radial-example) folder contains the original monolithic 24-slot prototype, editable settings, STL, OpenSCAD, manifest and printable guide. Its footprint is approximately **95 × 253 mm**, height **69 mm**; check printer-bed size before slicing. Both example layouts use uncommissioned positions and dimensions.
+
+For a small first rack print, [`cad/three-electrode-print`](../cad/three-electrode-print) includes a **single STL with all nine pieces**: one three-seat radial support, three feet, three holders and two fit coupons. Its compact footprint is approximately 126.5 × 132.1 mm; the tall feet are grouped together. See its labelled plate preview and slicing notes. It is a geometry file for normal layer-by-layer printing, not printer-specific G-code or a validated sequential-print project.
+
+## Map robot reach before placing fixtures
+
+Open **Manual robot → Workspace explorer…** (also available in **Settings → Advanced → Workspace**). In Hardware, connect and explicitly home the robot first. Scanning sends only controller pose-limit queries: it does not move, open or close the gripper, or teach coordinates.
+
+1. Start with one Z height (From = To), fixed R and a coarse XY step such as 25–50 mm. Narrow the area and step afterward. Each scan is limited to 5000 queries; duration depends on controller response time.
+2. To find positions with vertical travel, scan a Z range. For example, Z −40 to +60 covers a 100 mm span, but is a query example rather than a recommended motion. **All sampled Z heights** shows green only when every sampled height at that X/Y was accepted.
+3. Click an XY sample to inspect its exact coordinates and each Z result. Select an accepted Z row and **Copy selected pose to Manual target** if useful; this only fills the fields.
+4. Save JSON for later offline inspection or export CSV (XYZ in mm, R in degrees). Loaded maps are historical; their configured-bounds column refers to the settings snapshot at scan time. Current rack/cell/rinse markers are XY projections.
+
+Grey means unknown, including unsupported firmware or an interrupted query. Simulation does not invent a hardware reach map. Controller acceptance is provisional: it excludes neither obstacles nor an unqueried limit between samples, and depends on the controller/tool configuration and R. Use **Check planned route** and physical commissioning before handling electrodes. Firmware support and accuracy on the lab robot remain unverified.
+
+### Apply a map and arrange the experiment
+
+Set rack/cell/rinse Z and Travel Z to describe the required vertical stroke. Scan that range (or load a historical scan that covers it) at the same tool R. In Workspace explorer, **Use this workspace in Settings…** previews the largest rectangular group of accepted grid cells covering that Z span. Confirming stores the full map in the profile and replaces Cartesian bounds with the proposed XY rectangle and required Z span. Existing radial bounds remain stored and apply only when workspace enforcement is enabled. It does not change station positions, Travel Z or mode, connect devices or move the robot. Save configuration to persist the profile.
+
+Settings → Advanced → Workspace and the pinned calibration diagrams show green support, red rejected supporting samples and grey unknown regions. A position between samples is supported only if all surrounding XY/Z samples covering the required stroke were accepted. This groups samples for planning; it is not a proof that every intermediate pose is reachable. Missing samples, outside-scan coordinates and a changed R are unknown. Map feedback is advisory; enabled application bounds and live route checks govern movement.
+
+**Fit rack within mapped workspace…** previews a nearby placement for every exported rack slot, preserving rectangular/radial layout, spacing and slot mapping. Rectangular fitting changes the first-slot X/Y; radial fitting changes radius/start angle. Accepting clears calibration/fixture verification and leaves cell/rinse positions unchanged. Physical station footprints, obstacles and swept gripper clearance are not fitted. Removing the saved map retains the numerical bounds. Maps can be historical; recheck on current hardware before handling.
+
+## Initial 6 mm electrode carrier
+
+The new [split electrode holder prototype](../cad/electrode-holder/README.md) includes two printable clamp halves, a paired print plate, bore-fit coupon, exact mesh preview and an [electrical assembly schematic](../cad/electrode-holder/electrical-assembly.png). It uses the confirmed 6 mm body and photo-estimated 60 mm body / 20 mm terminal lengths. Remove the O-ring; the clamp holds the insulating body. A separate socket/wire/contact band connects to a stationary cell contact, preserving release-during-measurement.
+
+This standalone prototype has a 22 mm grip body, 26 mm flange and separate 18 mm locating pilot for the nominal existing rack seat. It does not change the UI's older holder export or personal calibration. Socket size and cell contact/mount remain to be selected; physical finger fit, retention, contact force/travel and continuity are unverified.
+
+## Existing GitLab clones and references
+
+GitHub is the primary remote for new work. To switch an existing GitLab checkout, preserve the old remote and configure GitHub:
+
+```sh
+git remote rename origin gitlab
+git remote add origin https://github.com/aalto-ema/electrobot.git
+git fetch origin
+git branch --set-upstream-to=origin/main main
+```
+
+These commands assume `origin` still points to the old GitLab repository and `gitlab` is not already configured. New GitHub clones need no remote changes.
+
+Sources: [Dobot library API/source](https://github.com/mslopgk/dobotkit), [PalmSens Python SDK installation](https://dev.palmsens.com/python/latest/_attachments/installation/), [PalmSens CV](https://sdk.palmsens.com/python/latest/_attachments/reference/methods/cyclic_voltammetry/), [PalmSens instrument management](https://sdk.palmsens.com/python/latest/_attachments/reference/instrument_async/), [EmStat4S specifications](https://assets.palmsens.com/product/emstat4s/), [OpenCV VideoCapture](https://docs.opencv.org/4.5.5/d8/dfe/classcv_1_1VideoCapture.html).

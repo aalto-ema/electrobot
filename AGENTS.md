@@ -9,14 +9,19 @@
 - This is a **PySide6 desktop application**, developed in macOS simulation and deployed to a Windows lab computer. Keep that workflow working; do not replace it with a web UI.
 - User intent and authorization in the current conversation take precedence over this guidance. Complete authorized work without repeatedly asking for confirmation. Ask about consequential unknown requirements; routine implementation choices are yours to resolve.
 
-## Project conventions
+## Confirmed user preferences
 
 - Use English for code, UI and documentation unless the user requests otherwise. Record new user preferences here when confirmed.
+- User-confirmed workflow (2026-10-12): commit and push completed, checked changes directly to `main` on `https://github.com/aalto-ema/electrobot.git` (`origin`). The repository is public by explicit user choice. The previous Aalto GitLab remote is retained locally as `gitlab` for reference; routine pushes target GitHub. A later user preference overrides this. Use `codex/` for newly created branches if a task calls for one. Do not rewrite history or remove others' changes.
+
+## Project conventions
+
 - Keep common experiment controls on Experiment. Put persistent device, geometry and manufacturing parameters in Settings, with manual operations on Manual robot.
 - Prefer native Qt controls and diagrams. Show dimensional relationships, live feedback and actionable validation near the relevant settings. Keep diagrams visible while parameters scroll.
 - Keep dependencies modest. Reuse Qt for PDF/diagrams and the existing CAD libraries before adding packages. Hardware SDK imports remain lazy and optional in simulation.
 - Use cross-platform `pathlib` paths and the active project virtual environment. Do not embed a developer's absolute paths or local COM port in source.
-- Follow nearby code conventions. Avoid unrelated formatting changes or introducing a framework for a small feature.
+- Prefer one statement per line and descriptive function names. Target 100 columns for new Python code, allowing longer text literals and generated tables. Split by responsibility before a new application module exceeds about 500 lines. Keep formatting changes local to edited code.
+- Consult the [change checklist](docs/ARCHITECTURE.md#verification-and-useful-changes) when planning a change.
 
 ## Behavioral constraints
 
@@ -51,10 +56,11 @@
 
 ## Verification and delivery
 
+- Install development tools with `python -m pip install -r requirements-dev.txt`. Run `python -m ruff check .`. Use `python -m ruff format` on new modules.
 - Preferred command: `python scripts/check_project.py`. It uses `.venv` when available and runs unit tests plus the offscreen UI checks. `--unit-only` runs just the unit suite.
 - Choose checks appropriate to the change. UI changes need a screenshot review at the normal window size and the compact size where relevant; CAD changes need mesh, dimension, assembly/interface and export checks. Documentation-only edits need link/command consistency checks, not a full test rerun.
-- UI tests use temporary settings/output directories and mock hardware. They refresh tracked screenshots under `cad/`; inspect changed screenshots and avoid committing unrelated image churn.
+- UI tests use temporary settings/output directories and mock hardware. Default captures are temporary. Use `--screenshots DIR` to review them and `--update-screenshots` only for deliberate updates in `cad/`.
+- For UI changes review all three guides (MANUAL, FIRST_RUN and RACK_SETUP). Update affected source, Markdown, screenshots and PDFs together using [the guide build instructions](docs/BUILD_GUIDES.md).
 - Run `git diff --check`, review the diff and check the worktree before delivery. Report what changed, what passed, and remaining physical assumptions.
-- User-confirmed workflow (2026-10-12): commit and push completed, checked changes directly to `main` on `https://github.com/aalto-ema/electrobot.git` (`origin`). The repository is public by explicit user choice. The previous Aalto GitLab remote is retained locally as `gitlab` for reference; routine pushes target GitHub. A later user preference overrides this. Use `codex/` for newly created branches if a task calls for one. Do not rewrite history or remove others' changes.
 - Maintain `docs/ARCHITECTURE.md` and `docs/PROJECT_STATUS.md` proactively when code changes or conversations supply relevant new information. Update Architecture for module responsibilities, interfaces, coordinate/data contracts and development workflows; update Project status for capabilities, confirmed decisions, requirements, commissioning evidence and unresolved questions. Include necessary updates in the same delivery without waiting for a separate documentation request.
 - Keep these documents concise and current rather than copying conversation transcripts. Distinguish proposals, confirmed decisions and measured results; record dates/evidence where useful. Do not treat conversation assumptions as verified lab measurements. Update only the document affected, and leave both unchanged when nothing relevant has changed.

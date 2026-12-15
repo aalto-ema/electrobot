@@ -9,3 +9,6 @@ settings.json
 /settings.bak
 /settings.tmp
 /library/
+/logs/
+.ruff_cache/
+.pytest_cache/

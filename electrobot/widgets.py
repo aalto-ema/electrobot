@@ -19,12 +19,12 @@ def envelope(values,size):
 
 class Plot(QWidget):
     def __init__(self):
-        super().__init__(); self.technique='CV'; self.setMinimumHeight(285); self.data={}; self.selected=None; self.synthetic=True; self.strides={}; self.counts={}; self.latest={}; self.dirty=True
+        super().__init__(); self.technique='CV'; self.setMinimumHeight(285); self.data={}; self.selected=None; self.synthetic=True; self.latest={}; self.dirty=True
     def clear(self):
-        self.data={}; self.strides={}; self.counts={}; self.latest={}; self.dirty=True; self.update()
+        self.data={}; self.latest={}; self.dirty=True; self.update()
     def add(self,index,t,e,i):
-        values=self.data.setdefault(index,[]); stride=self.strides.setdefault(index,1)
-        count=self.counts.get(index,0)+1; self.counts[index]=count; self.latest[index]=(e,i)
+        values=self.data.setdefault(index,[])
+        self.latest[index]=(e,i)
         values.append((e,i))
         if len(values)>6000:
             self.data[index]=envelope(values,2000)

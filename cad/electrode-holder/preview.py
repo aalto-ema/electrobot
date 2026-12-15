@@ -8,7 +8,8 @@ from electrobot.electrode_holder import holder_halves,cylinder
 
 
 def preview(d,folder):
-    app=QApplication.instance() or QApplication([])
+    # Keep Qt alive until rendering finishes.
+    _app=QApplication.instance() or QApplication([])
     image=QImage(1400,850,QImage.Format.Format_RGB32); image.fill(QColor('#f4f8fa'))
     p=QPainter(image); p.setRenderHint(QPainter.RenderHint.Antialiasing)
     font=QFont(); font.setPixelSize(28); p.setFont(font); p.setPen(QColor('#234452'))

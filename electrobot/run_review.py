@@ -1,21 +1,11 @@
 """Review a journal without issuing any device commands."""
 from dataclasses import replace
 import json
+import logging
 from .config import Settings
 from .library import GROUPS
 from .protocols import plan
-
-
-def read_events(folder):
-    events=folder/'events.json'
-    if events.exists():return json.loads(events.read_text())
-    journal=folder/'events.jsonl'
-    rows=[]
-    if journal.exists():
-        for line in journal.read_text().splitlines():
-            try:rows.append(json.loads(line))
-            except ValueError:break
-    return rows
+from .records import read_events, read_summary
 
 
 def outstanding(s,events):
@@ -54,12 +44,28 @@ def review(w,folder):
     layout=QVBoxLayout(dialog)
     tabs=QTabWidget()
     marker=folder.parent/'recovery.json'
-    def read(name):
-        p=folder/name
-        return json.loads(p.read_text()) if p.is_file() else {}
-    summary=read('summary.json')
+    summary=read_summary(folder)
     events=read_events(folder)
-    source=Settings(**read('settings.json'))
+    source=Settings(**json.loads((folder/'settings.json').read_text(encoding="utf-8"))).validate()
+    attachments = {}
+    diagnostics = {}
+    for title, name in [('Diagnostics','robot-diagnostics.json'),('Timing','timing.json')]:
+        path = folder / name
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("Expected a JSON object")
+            if name == 'timing.json':
+                from .timing import report
+                attachments[title] = report(data, source)
+            else:
+                diagnostics = data
+                attachments[title] = json.dumps(data, indent=2)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError):
+            logging.getLogger(__name__).warning("Cannot display %s", path, exc_info=True)
+            attachments[title] = f"Could not read {name}. Check the original file and application log."
     todo=outstanding(source,events)
     last=events[-1] if events else {}
     address=lambda i:source.address(i) if i else '—'
@@ -76,19 +82,15 @@ def review(w,folder):
     notice=''
     if marker.exists():
         notice='Unresolved hardware record (may be from another run)\n'+marker.read_text()+'\n\n'
-    if source.mode=='hardware' and read('robot-diagnostics.json').get('stationary_rejection') and not marker.exists():
+    if source.mode=='hardware' and diagnostics.get('stationary_rejection') and not marker.exists():
         notice+='Stationary target rejection. Inspect the requested pose, correct the layout and recheck the route. Verify current homing status in Manual robot.\n\n'
     elif source.mode=='hardware' and (state!='completed' or marker.exists()):
         notice+='Inspect the cell, gripper and rack. Verify cell off and secure the electrode. Resolve alarms in Manual robot. Home when required after inspection. Recheck the fixture before a new run.\n\n'
     page('Run status',notice+'Outstanding   '+(', '.join(map(address,todo)) or 'None')+
          '\n\n'+('\n'.join(reversed(issues)) or 'No quality or failure events recorded.'))
     page('Timeline','\n'.join(f"{r['time'][11:19]}   {address(r.get('electrode'))}   {r['state']}   {r['detail']}" for r in events))
-    for title,name in [('Diagnostics','robot-diagnostics.json'),('Timing','timing.json')]:
-        if (folder/name).exists():
-            if name=='timing.json':
-                from .timing import report
-                page(title,report(read(name),source))
-            else:page(title,json.dumps(read(name),indent=2))
+    for title, text in attachments.items():
+        page(title, text)
     photos=sorted(folder.glob('WE-*.png'))
     if photos:
         panel=QDialog(dialog,Qt.WindowType.Widget)

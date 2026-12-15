@@ -6,7 +6,7 @@ from .config import Settings
 
 PROTOCOL=set('sequence technique duration_s interval_s start_v vertex1_v vertex2_v end_v scan_rate step_v cycles current_range_ua reference_label settle rinse_dips rinse_dwell ocp_check ocp_min ocp_max ocp_span camera_check'.split())
 BATCH={'first_electrode','electrodes','run_name','order','samples'}
-SESSION={'mode','calibrated','fixture_verified','simulation_speed'}
+SESSION={'schema_version','mode','calibrated','fixture_verified','simulation_speed'}
 GROUPS={'Station':set(asdict(Settings()))-PROTOCOL-BATCH-SESSION,'Protocol':PROTOCOL,'Batch':BATCH}
 
 def export_part(settings,kind):
@@ -86,9 +86,8 @@ def manage(window,root):
             name,_=QFileDialog.getSaveFileName(dialog,'Save '+kind.currentText(),str(dest/'New profile.json'),'JSON (*.json)')
             if not name:return
             path=Path(name)
-            tmp=path.with_suffix('.json.tmp')
-            tmp.write_text(json.dumps(export_part(current,kind.currentText()),indent=2),encoding='utf-8')
-            tmp.replace(path)
+            from .records import save_json
+            save_json(path, export_part(current,kind.currentText()))
             reload()
             inspect(path)
         except Exception as exc: QMessageBox.warning(dialog,'Cannot save',str(exc))

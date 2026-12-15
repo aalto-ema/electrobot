@@ -25,7 +25,17 @@ This document maps implementation responsibilities. The [operator manual](MANUAL
 | Module | Responsibility |
 | --- | --- |
 | `settings_layout.py` | Settings-only styles, paired forms, coordinate matrices and independently scrolling sections below resizable diagrams |
-| `app.py` | Main window, Experiment/Manual robot/Settings pages, parameter widgets, command submission, feedback and export actions |
+| `app.py` | Window state, settings binding, command submission, feedback and exports |
+| `experiment_page.py`, `manual_page.py`, `settings_page.py` | Build and wire the corresponding Qt page on the window. Device commands stay in the worker. |
+| `platform_geometry.py`, `platform_ui.py`, `commission.py` | Platform arrangement, pose alignment, fixture editor, teaching checklist and nominal reach review |
+| `sample_data.py`, `samples.py`, `library.py` | Sample metadata, queue editing and station, batch and protocol files |
+| `protocols.py`, `protocol_ui.py` | Method selection, planning and sequence editor |
+| `acquisition.py`, `quality.py`, `vision_ui.py` | Per-trace CSV acquisition, OCP and image checks, camera calibration |
+| `records.py`, `diagnostics.py`, `timing.py` | Snapshot publication and journal reading, rotating logs, host stage durations |
+| `run_review.py`, `research.py` | Readiness evidence, interrupted-run review, fresh batch drafts, local index and trace reports |
+| `analysis.py`, `analysis_ui.py` | Trace descriptors, normalized comparisons and export dialog |
+| `placement_pdf.py`, `mesh_utils.py`, `cad.py`, `rack_cad.py`, `lattice_rack.py` | Placement guide, mesh utilities, legacy cap and rack exporters |
+| `electrode_holder.py`, `fixed_contact_cad.py`, `robot_cell_cap.py`, `rectangular_rack.py` | Standalone holder, cell and rack prototypes |
 | `config.py` | Settings defaults and validation, rectangular/radial slot coordinates, complete-row export extent, protocol points |
 | `worker.py` | Serialized device owner, mode/connection state, idle pose polling, command execution and Qt signals |
 | `engine.py` | Experiment/rehearsal sequencing, cancellable waits, simulation adapters and run output |
@@ -55,6 +65,14 @@ A fresh Window uses `platform_geometry.preset`. Missing or empty `Settings.platf
 `Settings.visits` builds approach and departure steps split by handling barriers. Platform runs compile the selected itinerary before handling. `travel_steps` uses a planar visibility graph around expanded fixture outlines at Travel Z, excluding the origin and destination fixtures. The base remains excluded from travel. The unseat, slot slide and reverse insertion steps are individual completed moves outside queued transfer sections. Legacy transfer graphs cannot substitute for these paths. Nominal 2D clearance does not model the arm, cables or fingers. Controller sampling remains independent.
 
 `DeviceWorker` owns homing. `DobotRobot.home` checks a custom endpoint with CheckPoseLimit before sending DobotKit home parameters, then verifies queue completion and pose. Only a typed `TargetRejected` before handling can preserve an existing reference on a confirmed alarm-free empty arm. A stopped queue after a physical fault still requires homing.
+
+## Persistence and diagnostics
+
+Full settings use `schema_version` 1. Files without the field inherit version 1. Reject unknown versions during validation. Keep the version outside the station hash and portable part groups. Settings save preserves a previously valid snapshot in a sibling `.bak` file.
+
+`records.save_json` flushes and syncs a unique sibling file before replacing the destination. The engine appends incremental events to `events.jsonl`, then publishes each final snapshot independently. Journal failures interrupt handling. Final write failures mark the result failed and are recorded where storage remains available. A missing or unreadable summary means incomplete. Review can recover the intact journal prefix. CSV rows flush independently and each measurement owns its callback until the driver returns. Late callbacks fail before writing.
+
+The application logs exceptions under `logs/electrobot.log` (2 MiB per file, three rotated backups). Logs can include paths, device information and tracebacks. Keep them private and redact excerpts before sharing.
 
 ## Settings and coordinate contract
 
@@ -133,7 +151,7 @@ The rectangular rack generator takes fixture dimensions and the fixed-contact ho
 
 ## Verification and useful changes
 
-Run `python scripts/check_project.py`; see its `--help` for the short unit-only option. This runs the existing test commands, does not install dependencies, and never connects physical devices. UI checks isolate settings and run output but refresh screenshot artifacts in `cad/`.
+Run `python scripts/check_project.py`; see its `--help` for the short unit-only option. This runs the existing test commands, does not install dependencies, and never connects physical devices. UI checks isolate settings, run output and screenshots. Use `--screenshots DIR` to keep captures and `--update-screenshots` to update the tracked examples. GitHub Actions runs Ruff and the unit suite on Ubuntu and Windows.
 
 | Change | Usually inspect/update |
 | --- | --- |
@@ -142,13 +160,13 @@ Run `python scripts/check_project.py`; see its `--help` for the short unit-only 
 | Measurement protocol/data | Settings points, PalmSens mapping, simulation, streaming/export tests, documented units/time source |
 | Rack mapping/layout | Shared Settings mapping, calibration checks, diagrams, CAD/PDF and mapping tests |
 | Manufacturing geometry | Generator, dimensional/interface tests, example config/manifests/STLs and preview/assembly notes |
-| UI layout | `app.py`/widgets, normal and compact screenshots, offscreen UI checks |
+| UI layout | Page builders, `app.py`, widgets, normal and compact screenshots, offscreen UI checks and [guide sources](BUILD_GUIDES.md) |
 
 Keep production hardware dependencies optional. `requirements.txt` supplies simulation/UI/CAD; `requirements-hardware.txt` adds pinned adapters. `requirements-lock.txt` is a recorded environment snapshot, not a substitute for maintaining the cross-platform runtime requirements.
 
 ## Repository workflow
 
-The primary repository is public [aalto-ema/electrobot](https://github.com/aalto-ema/electrobot), migrated from Aalto GitLab on 2026-10-12 with Git history preserved. `origin` points to GitHub; the migration checkout retains the former remote as `gitlab`. New GitHub clones normally have only `origin`. Checked changes are committed and pushed directly to `main`, as the user confirmed. The README has clone and existing-checkout migration commands. Local calibration, run data and untracked files are not part of the Git-history migration.
+The primary repository is public [aalto-ema/electrobot](https://github.com/aalto-ema/electrobot), migrated from Aalto GitLab on 2026-10-12 with Git history preserved. `origin` points to GitHub; the migration checkout retains the former remote as `gitlab`. New GitHub clones normally have only `origin`. Checked changes are committed and pushed directly to `main`, as the user confirmed. See the README for cloning and [engineering notes](ENGINEERING_NOTES.md) for existing GitLab clones. Local calibration, run data and untracked files are not part of the Git-history migration.
 
 ## Workspace explorer
 

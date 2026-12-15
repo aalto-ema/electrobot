@@ -88,6 +88,17 @@ with tempfile.TemporaryDirectory() as temp:
         c.close()
         with patch.object(QDialog,'exec',return_value=0):
             w.history.review()
+        from PySide6.QtWidgets import QPlainTextEdit
+        for name in ("robot-diagnostics.json", "timing.json"):
+            (w.output / name).write_text('{"unfinished":')
+        def check_warnings(dialog):
+            text = " ".join(box.toPlainText() for box in dialog.findChildren(QPlainTextEdit))
+            assert "Could not read timing.json" in text
+            assert "Could not read robot-diagnostics.json" in text
+            assert "Outstanding" in text
+            return 0
+        with patch.object(QDialog, "exec", check_warnings):
+            w.history.review()
         assert not warnings,warnings
         print('Workflow UI passed')
     finally:

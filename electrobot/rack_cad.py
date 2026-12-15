@@ -5,7 +5,7 @@ from dataclasses import asdict
 
 
 def rack_geometry(s):
-    from shapely.geometry import Point,MultiPoint
+    from shapely.geometry import MultiPoint
     positions=s.rack_export_positions()
     if s.rack_design=='lattice':
         from .lattice_rack import footprint

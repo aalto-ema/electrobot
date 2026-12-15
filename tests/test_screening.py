@@ -1,4 +1,3 @@
-import csv
 import json
 from pathlib import Path
 import tempfile
@@ -111,13 +110,13 @@ class ScreeningTests(unittest.TestCase):
             if step.technique=='LSV':
                 self.assertEqual(p.method(step)['end_potential'],.5)
                 continue
-            async def measure(method,callback,stream):
+            async def measure(method,callback,stream,step=step):
                 callback(SimpleNamespace(x_array=SimpleNamespace(unit='ms'),
                     y_array=SimpleNamespace(unit='mV' if step.technique=='OCP' else 'mA'),
                     new_datapoints=lambda:[dict(x=500,y=2)]))
             p.manager.measure=measure
             results=[]
-            p.measure(step,1,self.control,lambda *args:results.append(args))
+            p.measure(step,1,self.control,lambda *args,results=results:results.append(args))
             self.assertEqual(results,[(.5,.002,None) if step.technique=='OCP' else (.5,0,2000)])
 
     def test_qc_and_envelope(self):

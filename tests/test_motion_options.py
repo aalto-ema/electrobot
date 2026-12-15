@@ -124,7 +124,7 @@ class MotionOptionsTests(unittest.TestCase):
             if cancel: r.arm.after_enqueue=r.control.cancel.set
             else:
                 original=r.arm.move_to
-                def bad(*p,**kw): original(*p,**kw); return None
+                def bad(*p,original=original,**kw): original(*p,**kw); return None
                 r.arm.move_to=bad
             with self.assertRaises((Cancelled,RuntimeError)): self.transfer(r,[(210,0,80,0),(220,0,80,0)])
             self.assertFalse(r.homed); self.assertEqual(r.arm.queue,[])
@@ -136,7 +136,7 @@ class MotionOptionsTests(unittest.TestCase):
         for failure in ('cancel','alarm','mismatch'):
             r=self.robot(motion_timeout=.005,motion_stall_timeout=.001)
             if failure=='cancel': r.arm.after_execute=r.control.cancel.set
-            if failure=='alarm': r.arm.after_execute=lambda:setattr(r.arm,'alarms',[1])
+            if failure=='alarm': r.arm.after_execute=lambda arm=r.arm:setattr(arm,'alarms',[1])
             if failure=='mismatch': r.arm.mismatch=True
             with self.assertRaises((Cancelled,RuntimeError,TimeoutError)):
                 self.transfer(r,[(210,0,80,0),(220,0,80,0),(230,0,80,0),(240,0,80,0)])

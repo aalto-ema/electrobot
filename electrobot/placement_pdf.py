@@ -106,7 +106,7 @@ def export_placement_pdf(s,path):
                 new_page(); x0=minx+col*tw; y0=miny+row*th
                 header(f'Actual-size tile {col+1}/{cols}, {row+1}/{rows_count}',f'100% / Actual size. Trim to frame; tile rows increase in +Y. Lower-left XY: ({x0:g}, {y0:g}).')
                 frame=QRectF(15,30,tw,th)
-                draw_map(lambda x,y:QPointF(15+x-x0,185-(y-y0)),frame)
+                draw_map(lambda x,y,x0=x0,y0=y0:QPointF(15+x-x0,185-(y-y0)),frame)
                 painter.setPen(QPen(QColor('#234452'),.3)); painter.drawRect(frame)
                 text(15,193,'Verify this line measures exactly 50 mm:',3); line(105,192,155,192,'#234452',.4)
                 line(105,190,105,194,'#234452'); line(155,190,155,194,'#234452')

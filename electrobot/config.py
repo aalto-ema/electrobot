@@ -153,6 +153,9 @@ class Settings:
     robot_port: str = 'auto'
     reference_label: str = 'Ag/AgCl (confirm electrolyte)'
 
+    # Older, unversioned snapshots have the same schema and receive this default.
+    schema_version: int = 1
+
     def slots(self):
         return list(self.order) if self.order else list(range(self.first_electrode,self.first_electrode+self.electrodes))
 
@@ -163,6 +166,8 @@ class Settings:
         return target
 
     def validate(self):
+        if type(self.schema_version) is not int or self.schema_version != 1:
+            raise ValueError(f'Unsupported settings schema version {self.schema_version!r}')
 
         if not isinstance(self.roi,list) or self.roi and (len(self.roi)!=4 or
             any(type(v) not in (int,float) or not 0<=v<=1 for v in self.roi) or min(self.roi[2:])<=0 or

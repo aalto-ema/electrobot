@@ -41,7 +41,7 @@ def top_outline(s,positions):
 def footprint(s):
     from shapely.ops import unary_union
     from shapely.affinity import rotate,translate
-    d=s.lattice_dimensions(); shapes=[]
+    shapes=[]
     for m in modules(s):
         shapes.append(top_outline(s,m['positions']))
         _,angle,_=module_frame(m)
@@ -119,7 +119,6 @@ def holder_mesh(s):
 
 
 def export_lattice(s,folder):
-    import trimesh as tm
     s.validate(); s.validate_lattice()
     spacing=[message for _,message in s.calibration_issues() if 'Rack slots need' in message]
     if spacing: raise ValueError(spacing[0])

@@ -100,7 +100,8 @@ def schematic(d,folder):
     <text x="45" y="1076" class="small">Side-view fixture, terminal width, spring and wiring are explanatory. Printable dimensions come from dimensions.json / manifest.json.</text>
     </svg>''')
     svg='\n'.join(line.rstrip() for line in '\n'.join(parts).splitlines())+'\n'; folder=Path(folder); (folder/'electrical-assembly.svg').write_text(svg)
-    app=QApplication.instance() or QApplication([])
+    # Keep Qt alive until rendering finishes.
+    _app=QApplication.instance() or QApplication([])
     image=QImage(1400,1120,QImage.Format.Format_RGB32); image.fill(QColor('white'))
     painter=QPainter(image); QSvgRenderer(bytes(svg,'utf-8')).render(painter); painter.end()
     image.save(str(folder/'electrical-assembly.png'))

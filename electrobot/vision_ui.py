@@ -1,9 +1,8 @@
 """Frame comparison and supervised camera calibration. No robot commands."""
-from pathlib import Path
 from PySide6.QtCore import Qt,QRect,QPoint,QTimer
-from PySide6.QtGui import QPixmap,QPainter,QPen,QColor,QImage
+from PySide6.QtGui import QPainter,QPen,QColor,QImage
 from PySide6.QtWidgets import (QDialog,QLabel,QHBoxLayout,QVBoxLayout,QWidget,
-    QFileDialog,QMessageBox,QDoubleSpinBox,QListWidget,QComboBox)
+    QFileDialog,QMessageBox,QDoubleSpinBox,QListWidget)
 from .widgets import button
 from .quality import score,suggest_limit
 

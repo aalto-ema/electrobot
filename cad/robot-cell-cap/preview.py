@@ -77,5 +77,6 @@ def layout(d,folder):
         p.append(f'<text x="{40+i*270}" y="735">{label}: ({xy[0]:g}, {xy[1]:g})</text>')
     p.append('<text x="40" y="790">Positions are rearranged to fit the robotic insert; the original five-hole positions are not copied.</text><text x="40" y="826" class="small">Local origin is cap centre. These are not robot coordinates; re-teach the assembled WE pose. Drawing is not an actual-size template.</text></svg>')
     svg=folder/'port-layout.svg';svg.write_text(''.join(p))
-    app=QApplication.instance() or QApplication([]);renderer=QSvgRenderer(str(svg))
+    # Keep Qt alive until rendering finishes.
+    _app=QApplication.instance() or QApplication([]);renderer=QSvgRenderer(str(svg))
     image=QImage(1450,880,QImage.Format_RGB32);image.fill(QColor('white'));painter=QPainter(image);renderer.render(painter);painter.end();image.save(str(folder/'port-layout.png'))

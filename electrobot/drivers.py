@@ -1,9 +1,9 @@
 """Lazy hardware adapters. All device calls belong to the device worker thread."""
+import logging
 import asyncio
 import math
 import sys
 import time
-from pathlib import Path
 from .engine import Cancelled
 from .robot_checks import TargetRejected,segment_samples,response_params,alarm_codes,alarm_description
 
@@ -188,7 +188,7 @@ class DobotRobot:
         except Exception:
             if self.arm is not None:
                 try: self.arm.disconnect()
-                except Exception: pass
+                except Exception: logging.getLogger(__name__).exception("Device disconnect after connection failure")
             self.arm=None; raise
     def pose(self):
         if self.arm is None: raise RuntimeError('Connect the robot first')
@@ -436,7 +436,7 @@ class PalmSensPotentiostat:
             self.cell_off()
         except Exception:
             try: self.disconnect()
-            except Exception: pass
+            except Exception: logging.getLogger(__name__).exception("Device disconnect after connection failure")
             raise
     def method(self,s):
         if s.technique=='OCP':

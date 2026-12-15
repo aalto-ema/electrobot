@@ -4,7 +4,6 @@ import tempfile
 import threading
 import time
 import unittest
-from pathlib import Path
 from electrobot.config import Settings
 from electrobot.engine import Experiment,Control,Cancelled,SimRobot
 

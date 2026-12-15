@@ -1,11 +1,13 @@
 """One serialized device owner; GUI only submits commands or sets cancel events."""
 import queue
+import logging
 from dataclasses import asdict,replace
 from datetime import datetime,timezone
 from pathlib import Path
 from PySide6.QtCore import QThread,Signal
 from .engine import Control,Cancelled,Experiment,SimRobot,SimPotentiostat
 from .robot_checks import TargetRejected
+from .records import read_events
 from .drivers import DobotRobot,PalmSensPotentiostat
 
 def recovery(command,payload):
@@ -70,6 +72,7 @@ class DeviceWorker(QThread):
                 if self.mode=='hardware' and self.robot_connected:
                     try: self.robot.poll_health(); self.publish()
                     except Exception as exc:
+                        logging.getLogger(__name__).exception("Robot health check failed")
                         self.robot.homed=False
                         self.robot.diagnostic(fault=f'Feedback lost: {exc}. Check connection and home again.')
                         self.pose.emit({}); self.publish()
@@ -106,10 +109,9 @@ class DeviceWorker(QThread):
                         self.robot,self.pot if self.pot_connected else None,rehearsal=command=='rehearse',frames=self.frames).run()
                     self.result.emit(str(folder),status)
                     if status=='failed':
-                        import json
                         ok=False
-                        events=json.loads((folder/'events.json').read_text())
-                        message='\n'.join(e['detail'] for e in events if e['state'] in ('failed','cleanup_error')) or 'Batch failed. See Activity.'
+                        events=read_events(folder)
+                        message='\n'.join(e['detail'] for e in events if e['state'] in ('failed','cleanup_error')) or 'Batch failed. Check the run folder and local log.'
                 else:
                     if not self.robot_connected: raise RuntimeError('Connect the robot first')
                     if command=='home': self.robot.home()
@@ -174,6 +176,7 @@ class DeviceWorker(QThread):
                     try: self.robot.stop()
                     except Exception as exc: message+=f'; stop failed: {exc}'
             except Exception as exc:
+                logging.getLogger(__name__).exception('Device command %s failed',command)
                 ok=False; message=str(exc)
                 retained=(command in ('move','jog','check_route') and self.mode=='hardware' and self.robot_connected
                           and isinstance(exc,TargetRejected) and self.robot.stationary_rejection())

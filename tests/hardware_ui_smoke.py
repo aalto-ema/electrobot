@@ -4,7 +4,8 @@ from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
-from PySide6.QtWidgets import QApplication,QMessageBox,QFileDialog,QScrollArea
+from ui_capture import capture
+from PySide6.QtWidgets import QApplication,QMessageBox,QFileDialog
 from electrobot.app import Window,STYLE
 from electrobot.drivers import DobotRobot,PalmSensPotentiostat
 from test_drivers import FakeArm,FakeSDK
@@ -76,8 +77,8 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
     assert warnings and 'Controller rejected' in warnings[-1]; warnings.clear()
     w.nav.setCurrentRow(0); w.resize(1280,900); app.processEvents()
     assert w.width()<=1280 and w.height()<=900
-    w.grab().save('cad/ui-robot-fault.png')
-    w.nav.setCurrentRow(1); app.processEvents(); w.grab().save('cad/ui-manual-robot-fault.png')
+    capture(w,'ui-robot-fault.png')
+    w.nav.setCurrentRow(1); app.processEvents(); capture(w,'ui-manual-robot-fault.png')
     arm.limited=lambda p:False; w.fields['safe_z'].setValue(5)
     w.submit('clear_alarms'); idle(); assert not w.device_state['homed']
     w.submit('home'); idle(); assert not w.robot_diagnostics['fault']
@@ -102,10 +103,10 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
     explorer.table.setCurrentCell(0,0); app.processEvents()
     assert explorer.copy_target.isEnabled()
     explorer.copy_pose(); assert tuple(f.value() for f in w.target_fields)==(200,0,50,0)
-    explorer.grab().save('cad/ui-workspace-explorer.png')
+    capture(explorer,'ui-workspace-explorer.png')
     explorer.resize(920,720); app.processEvents()
     assert explorer.width()<=920 and explorer.height()<=720
-    explorer.grab().save('cad/ui-workspace-explorer-compact.png')
+    capture(explorer,'ui-workspace-explorer-compact.png')
     saved=Path(d)/'workspace.json'; csv_path=Path(d)/'workspace.csv'
     with patch.object(QFileDialog,'getSaveFileName',return_value=(str(saved),'JSON')):
         explorer.export_map(False)
@@ -157,15 +158,15 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
     scroll=w.workspace_sections.currentWidget()
     assert w.fit_rack_button.isVisible()
     scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum()); app.processEvents()
-    w.grab().save('cad/ui-mapped-workspace.png')
+    capture(w,'ui-mapped-workspace.png')
     w.resize(1120,760); app.processEvents()
     scroll.ensureWidgetVisible(w.fit_rack_button,0,12); app.processEvents()
-    w.grab().save('cad/ui-mapped-workspace-compact.png')
+    capture(w,'ui-mapped-workspace-compact.png')
     explorer.resize(1100,820); explorer.show(); app.processEvents()
-    explorer.grab().save('cad/ui-workspace-explorer.png')
+    capture(explorer,'ui-workspace-explorer.png')
     explorer.resize(920,720); app.processEvents()
     assert explorer.width()<=920 and explorer.height()<=720
-    explorer.grab().save('cad/ui-workspace-explorer-compact.png'); explorer.close()
+    capture(explorer,'ui-workspace-explorer-compact.png'); explorer.close()
     w.fields['calibrated'].setChecked(True); w.fields['rack_x'].setValue(191); assert not w.fields['calibrated'].isChecked()
     w.submit('grip',True); idle(); w.disconnect_devices(); assert not w.busy and w.device_state['robot']
     w.close(); app.processEvents(); assert w.isVisible() and w.worker.isRunning()

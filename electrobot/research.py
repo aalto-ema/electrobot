@@ -5,6 +5,7 @@ import html
 import json
 import math
 import sqlite3
+from .records import read_summary
 from pathlib import Path
 from PySide6.QtCore import QThread,Signal
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QComboBox,QTableWidget,
@@ -26,8 +27,7 @@ def index_runs(root):
                 folder=path.parent
                 try:
                     settings=json.loads(path.read_text())
-                    summary=folder/'summary.json'
-                    data=json.loads(summary.read_text()) if summary.exists() else {}
+                    data=read_summary(folder)
                     row=(folder.name,settings.get('run_name',''),settings.get('mode','unknown'),
                          data.get('status','incomplete'),data.get('run_type','unknown'))
                     db.execute('INSERT INTO runs VALUES (?,?,?,?,?)',tuple(map(str,row)))
@@ -78,8 +78,7 @@ class Reader(QThread):
             if self.folder is None:
                 self.ready.emit(index_runs(self.parent().root))
                 return
-            summary=self.folder/'summary.json'
-            records=json.loads(summary.read_text()).get('measurements',{}) if summary.exists() else {}
+            records=read_summary(self.folder).get('measurements',{})
             metadata=json.loads((self.folder/"settings.json").read_text()).get("samples",{})
             rows=[]
             for path in sorted(self.folder.glob('electrode-*.csv')):

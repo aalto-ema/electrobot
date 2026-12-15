@@ -1,21 +1,17 @@
 import json
+import logging
 import sys
 from dataclasses import asdict
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QUrl
-from PySide6.QtGui import QPixmap,QDesktopServices
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButton,
-    QVBoxLayout,QHBoxLayout,QGridLayout,QListWidget,QStackedWidget,QGroupBox,QFormLayout,
-    QDoubleSpinBox,QSpinBox,QLineEdit,QComboBox,QCheckBox,QScrollArea,QProgressBar,
-    QPlainTextEdit,QFileDialog,QMessageBox,QSplitter,QTabWidget,QTableWidget,QTableWidgetItem,
-    QHeaderView,QAbstractItemView,QSizePolicy)
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QVBoxLayout,QHBoxLayout,QListWidget,QStackedWidget,QGroupBox,QFormLayout,
+    QDoubleSpinBox,QSpinBox,QLineEdit,QComboBox,QCheckBox,QFileDialog,QMessageBox,QTableWidgetItem)
 from .config import Settings
-from . import settings_layout as layout
-from .calibration_widgets import CalibrationDiagram,RobotTracker
-from .rack_widgets import RackDiagram
+from .records import read_events, read_summary, save_settings
 from .worker import DeviceWorker,recovery
 from .camera import CameraWorker
-from .widgets import Plot,CapSketch,CameraPreview,STYLE,button,card
+from .widgets import STYLE,button
 
 ROOT=Path(__file__).resolve().parent.parent
 
@@ -32,7 +28,10 @@ class Window(QMainWindow):
         self.device_state={'robot':False,'potentiostat':False,'homed':False,'holding':False}
         if (ROOT/'settings.json').exists():
             try: self.s=Settings(**json.loads((ROOT/'settings.json').read_text())).validate()
-            except Exception as exc: self.s=preset(Settings()); self.load_error=str(exc)
+            except Exception as exc:
+                logging.getLogger(__name__).exception("Invalid local configuration")
+                self.s=preset(Settings())
+                self.load_error=str(exc)
         # Device mode is deliberately selected each session; loading a profile never connects hardware.
         self.s.mode='simulation'
         base=QWidget(); self.setCentralWidget(base); shell=QHBoxLayout(base)
@@ -49,7 +48,10 @@ class Window(QMainWindow):
         header.addWidget(self.mode); self.badge=QLabel('● SIMULATION'); self.badge.setObjectName('badge'); header.addWidget(self.badge); main.addLayout(header)
         self.pages=QStackedWidget(); main.addWidget(self.pages); shell.addWidget(content)
         self.health=QLabel(); header.insertWidget(1,self.health)
-        self.make_dashboard(); self.make_manual(); self.make_settings()
+        from . import experiment_page, manual_page, settings_page
+        experiment_page.build(self)
+        manual_page.build(self)
+        settings_page.build(self)
         from .research import History
         self.history=History(ROOT/'runs')
         self.pages.addWidget(self.history)
@@ -249,14 +251,7 @@ class Window(QMainWindow):
         manage(self,ROOT)
 
     def save_atomic(self,path):
-        import shutil
-        temp=path.with_suffix('.tmp')
-        temp.write_text(json.dumps(asdict(self.s),indent=2))
-        if path.exists():
-            try: Settings(**json.loads(path.read_text())).validate()
-            except (TypeError,ValueError): pass
-            else: shutil.copyfile(path,path.with_suffix('.bak'))
-        temp.replace(path)
+        save_settings(path, self.s)
 
     def save(self):
         try:
@@ -268,386 +263,6 @@ class Window(QMainWindow):
         if name:
             try: self.apply_settings(Settings(**json.loads(Path(name).read_text())).validate())
             except Exception as exc: QMessageBox.warning(self,'Cannot load configuration',str(exc))
-
-    def make_dashboard(self):
-        w,l=self.page()
-        devices=QHBoxLayout(); self.robot_status=QLabel('Robot · simulated'); self.pot_status=QLabel('Potentiostat · simulated')
-        self.robot_status.setMaximumWidth(240); self.pot_status.setMaximumWidth(320); self.pot_status.setWordWrap(True)
-        devices.addWidget(self.robot_status); devices.addWidget(self.pot_status); devices.addStretch()
-        self.connect_robot=button('Connect robot',lambda:self.submit('connect_robot')); self.connect_pot=button('Connect potentiostat',lambda:self.submit('connect_potentiostat'))
-        self.disconnect=button('Disconnect devices',self.disconnect_devices)
-        self.disconnect.setToolTip('Disconnecting the pneumatic gripper turns its pump off; secure any held electrode first.')
-        for b in (self.connect_robot,self.connect_pot,self.disconnect): devices.addWidget(b)
-        self.device_toggle=button('Devices…',self.refresh_controls)
-        self.device_toggle.setCheckable(True)
-        devices.addWidget(self.device_toggle)
-        l.addLayout(devices)
-        self.mode_note=self.note('Simulation mode · synthetic CV data. Connect a real camera independently if desired.'); l.addWidget(self.mode_note)
-        dashboard=QSplitter(Qt.Orientation.Horizontal)
-        experiment=QWidget(); experiment_layout=QVBoxLayout(experiment); experiment_layout.setContentsMargins(0,0,0,0); experiment_layout.setSpacing(10)
-        dashboard.addWidget(experiment)
-        self.setup_box=QWidget(); setup=QHBoxLayout(self.setup_box); setup.setContentsMargins(0,0,0,0); setup.setSpacing(14)
-        self.batch_group=self.settings_group('Batch', [('run_name','Run name'),('first_electrode','First rack slot',1,100),('electrodes','Electrodes',1,100),('cycles','CV cycles',1,100)])
-        self.cv_group=self.settings_group('Cyclic voltammetry · V vs reference', [('start_v','Start / end (V)',-3,3),('vertex1_v','Upper vertex (V)',-3,3),('vertex2_v','Lower vertex (V)',-3,3),('scan_rate','Scan rate (V/s)',.0001,10)])
-        self.rinse_group=self.settings_group('Conditioning & rinse', [('settle','Settle before CV (s)',0,600),('rinse_dips','Rinse dips',1,20),('rinse_dwell','Dwell per dip (s)',0,120)])
-        for group in (self.batch_group,self.cv_group,self.rinse_group):
-            group.layout().setVerticalSpacing(6)
-            group.setStyleSheet('QSpinBox,QDoubleSpinBox,QLineEdit { padding:4px; }')
-            setup.addWidget(group,1)
-        self.setup_tabs=QTabWidget()
-        for f in ('first_electrode','electrodes','cycles','start_v','vertex1_v','vertex2_v','scan_rate','settle','rinse_dips','rinse_dwell'):
-            self.fields[f].setMaximumWidth(142)
-        self.setup_tabs.hide()
-        experiment_layout.addWidget(self.setup_tabs)
-        experiment_layout.addWidget(self.setup_box)
-        actions=QHBoxLayout(); self.start=button('▶  Start batch',self.start_run,True); self.pause=button('Pause',self.pause_run); self.stop=button('Stop',self.stop_run); self.stop.setObjectName('danger')
-        self.rehearse=button('Robot rehearsal',lambda:self.start_run(rehearsal=True))
-        actions.addWidget(self.start); actions.addWidget(self.rehearse); actions.addWidget(self.pause); actions.addWidget(self.stop); actions.addStretch()
-        self.protocol_button=button('Protocol',self.edit_sequence)
-        actions.addWidget(self.protocol_button)
-        actions.addWidget(button('Run folder',self.open_output)); experiment_layout.addLayout(actions)
-        self.last_run=button('Run review',self.run_review)
-        self.results=button('Analyse',self.analyse_latest)
-        run_status=QHBoxLayout(); self.state=QLabel('Ready'); self.state.setObjectName('metric'); run_status.addWidget(self.state); run_status.addStretch()
-        self.progress=QProgressBar(); self.progress.setFixedWidth(180); self.progress.setRange(0,self.s.electrodes); self.progress.setValue(0); run_status.addWidget(self.progress)
-        self.outcome=QLabel()
-        self.outcome.setWordWrap(True)
-        self.outcome.hide()
-        experiment_layout.addWidget(self.outcome)
-        self.elapsed=QLabel()
-        run_status.insertWidget(1,self.elapsed)
-        self.elapsed_timer=QTimer(self)
-        self.elapsed_timer.setInterval(500)
-        self.elapsed_timer.timeout.connect(self.update_elapsed)
-        self.progress.setFormat('%v / %m')
-        run_status.insertWidget(3,self.last_run)
-        run_status.insertWidget(4,self.results)
-        for i in range(actions.count()):
-            b=actions.itemAt(i).widget()
-            if b:b.setStyleSheet('padding:9px 8px')
-        experiment_layout.addLayout(run_status)
-        self.preview_plan=button('Review batch',self.review_batch)
-        self.preview_plan.setStyleSheet('text-align:left;color:#006b62;background:#e8f5f2;padding:6px;border-radius:6px')
-        experiment_layout.addWidget(self.preview_plan)
-        self.main_split=QSplitter(Qt.Orientation.Horizontal)
-        graph,gl=card('Electrochemistry'); tools=QHBoxLayout(); tools.addWidget(QLabel('Display')); self.plot_selection=QComboBox(); self.plot_selection.addItem('All electrodes',None)
-        self.plot_selection.currentIndexChanged.connect(self.select_plot); tools.addWidget(self.plot_selection); tools.addStretch(); gl.addLayout(tools)
-        self.plot=Plot(); self.plot.setMinimumWidth(300); self.plot.setMinimumHeight(210); gl.addWidget(self.plot); self.main_split.addWidget(graph)
-        right=QWidget(); rl=QVBoxLayout(right); rl.setContentsMargins(0,0,0,0); rl.setSpacing(10)
-        camera,cl=card('Camera'); self.preview=CameraPreview(); cl.addWidget(self.preview,1)
-        self.camera_status=QLabel('Disconnected'); self.camera_status.setObjectName('note'); self.camera_status.setWordWrap(True); cl.addWidget(self.camera_status)
-        buttons=QHBoxLayout(); self.connect_camera=button('Connect',self.camera_connect); self.disconnect_camera=button('Disconnect',self.camera_disconnect); self.snapshot=button('Snapshot',self.camera_snapshot)
-        for b in (self.connect_camera,self.disconnect_camera,self.snapshot): buttons.addWidget(b)
-        buttons.addWidget(button("Inspect…",self.vision))
-        for i in range(buttons.count()):
-            buttons.itemAt(i).widget().setStyleSheet('padding:8px 5px')
-        cl.addLayout(buttons); self.live_tabs=QTabWidget(); rl.addWidget(self.live_tabs); self.live_tabs.addTab(camera,'Camera')
-        activity,al=card('Activity'); self.log=QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumBlockCount(2000); self.log.setMinimumHeight(60); al.addWidget(self.log); self.live_tabs.addTab(activity,'Activity')
-        self.main_split.addWidget(right)
-        electrodes,el=card('Robot & electrode queue')
-        self.experiment_diagnostic=self.note('Robot checks: not yet run'); el.addWidget(self.experiment_diagnostic)
-        el.addWidget(button('Robot diagnostic details…',self.show_robot_diagnostics))
-        self.experiment_tracker=RobotTracker(); self.experiment_tracker.setMinimumHeight(280); el.addWidget(self.experiment_tracker,3)
-        self.samples_button=button('Samples…',self.choose_samples,True)
-        el.addLayout(layout.line(self.samples_button,button('Inspect rack & queue',self.show_rack)))
-        self.queue_table=QTableWidget(0,3); self.queue_table.setHorizontalHeaderLabels(['Slot','Sample','Status']); self.queue_table.verticalHeader().hide()
-        self.queue_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.queue_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.queue_table.setMinimumSize(240,140); el.addWidget(self.queue_table,2)
-        dashboard.addWidget(electrodes)
-        self.main_split.setSizes([432,380])
-        for index,stretch in enumerate((53,47)): self.main_split.setStretchFactor(index,stretch)
-        experiment_layout.addWidget(self.main_split,1)
-        dashboard.setSizes([812,288]); dashboard.setStretchFactor(0,74); dashboard.setStretchFactor(1,26)
-        self.dashboard=dashboard
-        self.queue_table.cellClicked.connect(self.inspect_slot)
-        self.readiness=button('Readiness',self.show_readiness)
-        self.library_quick=button('Library…',self.open_library)
-        devices.insertWidget(3,self.readiness)
-        devices.insertWidget(3,self.library_quick)
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        dashboard.setMinimumSize(900,620)
-        scroll.setWidget(dashboard); l.addWidget(scroll,1)
-        self.camera_buttons_update()
-    def make_manual(self):
-        w,outer=self.page(); split=QSplitter(Qt.Orientation.Horizontal)
-        controls=QWidget(); l=QVBoxLayout(controls); l.setContentsMargins(0,0,0,0); l.setSpacing(10)
-        split.addWidget(controls); self.manual_tracker=RobotTracker(); split.addWidget(self.manual_tracker)
-        split.setSizes([680,420]); outer.addWidget(split,1)
-        self.home_note=self.note('')
-        l.addWidget(self.home_note)
-        actions=QHBoxLayout(); self.manual_buttons=[]; self.motion_buttons=[]
-        for text,command in (('Read pose','pose'),('Home robot','home')):
-            b=button(text,lambda checked=False,c=command:self.submit(c)); actions.addWidget(b); self.manual_buttons.append(b)
-        self.manual_stop=button('Stop robot',self.stop_run); self.manual_stop.setObjectName('danger'); actions.addWidget(self.manual_stop); actions.addWidget(button('Workspace explorer…',self.open_workspace_explorer)); actions.addWidget(button('Find a working layout…',self.open_layout_wizard)); actions.addStretch(); l.addLayout(actions)
-        self.pose_label=QLabel('X —    Y —    Z —    R —'); self.pose_label.setObjectName('metric'); l.addWidget(self.pose_label)
-        self.manual_diagnostic=self.note('Robot checks: not yet run'); l.addWidget(self.manual_diagnostic)
-        checks=QHBoxLayout()
-        self.manual_route_check=button('Check planned route · no motion',lambda:self.submit('check_route')); checks.addWidget(self.manual_route_check)
-        self.alarm_clear=button('Clear controller alarms',lambda:self.submit('clear_alarms')); checks.addWidget(self.alarm_clear)
-        checks.addWidget(button('Diagnostic details…',self.show_robot_diagnostics)); l.addLayout(checks)
-        row=QHBoxLayout(); jog,jl=card('Jog'); step_row=QHBoxLayout(); step_row.addWidget(QLabel('Step (mm / degrees)')); self.jog_step=QDoubleSpinBox(); self.jog_step.setRange(.1,20); self.jog_step.setValue(1); step_row.addWidget(self.jog_step); step_row.addStretch(); jl.addLayout(step_row)
-        grid=QGridLayout()
-        for axis,name in enumerate('XYZR'):
-            grid.addWidget(QLabel(name),axis,0)
-            for column,sign in ((1,-1),(2,1)):
-                b=button(('−' if sign<0 else '+')+name,lambda checked=False,a=axis,v=sign:self.submit('jog',(a,v*self.jog_step.value())))
-                grid.addWidget(b,axis,column); self.manual_buttons.append(b); self.motion_buttons.append(b)
-        jl.addLayout(grid); row.addWidget(jog,1)
-        target,tl=card('Move to target'); form=QFormLayout(); self.target_fields=[]
-        for axis,value in zip('XYZR',(200,0,80,0)):
-            f=QDoubleSpinBox(); f.setRange(-400,400); f.setValue(value); form.addRow(axis+(' (°)' if axis=='R' else ' (mm)'),f); self.target_fields.append(f)
-        tl.addLayout(form); self.target_move=button('Move to XYZ/R',lambda:self.submit('move',tuple(f.value() for f in self.target_fields)),True); tl.addWidget(self.target_move); self.manual_buttons.append(self.target_move); self.motion_buttons.append(self.target_move); row.addWidget(target,1); l.addLayout(row)
-        bottom=QHBoxLayout(); grip,gl=card('Gripper'); self.grip_label=self.note('Commanded state: open. No pickup sensor is configured.'); gl.addWidget(self.grip_label)
-        for text,closed in (('Release · pump off',False),('Close gripper',True)):
-            b=button(text,lambda checked=False,c=closed:self.submit('grip',c)); gl.addWidget(b); self.manual_buttons.append(b)
-        b=button('Fully open · pump on',lambda:self.submit('open_fully')); gl.addWidget(b); self.manual_buttons.append(b)
-        gl.addWidget(self.note('Normal release turns the pump off and lets the fingers relax. Fully open actively spreads the fingers.')); bottom.addWidget(grip)
-        teach,tt=card('Teach station'); self.teach_station=QComboBox(); self.teach_station.addItems(['Rack first slot','Cell seating pose','Rinse dipping pose','Travel height'])
-        tt.addWidget(self.teach_station); self.teach_button=button('Use current pose',self.teach_pose); tt.addWidget(self.teach_button)
-        tt.addWidget(self.note('Copies reported coordinates into Settings. Save the profile after checking clearance paths.')); bottom.addWidget(teach); l.addLayout(bottom); l.addStretch()
-    def settings_tab(self,title):
-        return layout.section(self.settings_tabs,title)
-
-    def calibration_tab(self,title,diagram_type=None):
-        feedback=self.note('')
-        feedback.setMaximumHeight(55)
-        diagram=diagram_type() if diagram_type else CalibrationDiagram(workspace=True)
-        sections,panel=layout.diagram_page(self.settings_tabs,title,diagram,feedback)
-        return sections,feedback,diagram,panel
-
-    def make_settings(self):
-        w,l=self.page()
-        w.setObjectName('settingsPage')
-        w.setStyleSheet(layout.STYLE)
-        l.setSpacing(8)
-        actions=QHBoxLayout(); self.save_button=button('Save configuration',self.save,True); self.load_button=button('Load configuration…',self.load)
-        self.placement_export=button('Export placement PDF…',self.export_placement)
-        self.library_button=button('Library…',self.open_library)
-        actions.addWidget(self.library_button)
-        actions.addWidget(self.save_button); actions.addWidget(self.load_button); actions.addWidget(self.placement_export); actions.addStretch(); l.addLayout(actions)
-        self.settings_tabs=QTabWidget(); l.addWidget(self.settings_tabs)
-        devices=self.settings_tab('Devices')
-        robot_link=self.settings_group('DobotLink',[
-            ('robot_port','Robot port'),('robot_host','Host'),('robot_ws_port','WebSocket port',1,65535),
-            ('robot_timeout','RPC timeout (s)',1,30)])
-        instrument=self.settings_group('PalmSens && camera',[
-            ('potentiostat_id','Potentiostat ID'),('sdk_timeout','SDK timeout margin (s)',5,120),
-            ('camera_index','Camera index',-1,20)])
-        self.fields['robot_port'].setToolTip('auto, COM port or cu.usbmodem device')
-        self.fields['potentiostat_id'].setPlaceholderText('Blank for one device')
-        self.fields['camera_index'].setSpecialValueText('Auto')
-        layout.columns(devices,robot_link,instrument)
-        devices.addWidget(self.note('Start DobotLink on the robot computer. Disconnect before changing connection settings. PalmSens requires its .NET runtime and USB drivers.'))
-
-        protocol=self.settings_tab('Measurement defaults')
-        inputs=self.settings_group('Acquisition',[
-            ('step_v','Potential step (V)',.0001,1),('reference_label','Reference electrode'),
-            ('simulation_speed','Simulation multiplier',.1,100)])
-        acquisition=QGroupBox('Instrument defaults')
-        f=QFormLayout(acquisition)
-        self.combo_field(f,'current_range_ua','Fixed current range',[(f'{v:g} µA',v) for v in (.001,.01,.1,1,10,100,1000,10000)])
-        self.combo_field(f,'power_frequency','Mains frequency',[('50 Hz',50),('60 Hz',60)])
-        layout.columns(protocol,inputs,acquisition)
-        protocol.addWidget(self.note('CV returns to the start potential. Sweep times are nominal. The speed multiplier applies only to simulation.'))
-
-        tabs,self.calibration_feedback,self.calibration_diagram,_=self.calibration_tab('Robot calibration')
-        self.robot_sections=tabs
-        robot=layout.section(tabs,'Rack && stations')
-        self.calibration_scroll=tabs.widget(0)
-        rack_positions=self.settings_group('Rack geometry (mm)',[
-            ('rack_columns','Columns',1,20),('rack_pitch','Slot pitch'),('rack_z','Gripping Z',-100,300)])
-        self.legacy_rack=rack_positions
-        form=rack_positions.layout()
-        self.combo_field(form,'rack_layout','Arrangement',[('Rectangular grid','rectangular'),('Radial arcs','radial')])
-        self.field(form,'rack_x','First slot X',-400,400)
-        self.field(form,'rack_y','First slot Y',-400,400)
-        self.field(form,'rack_radius','First radius',1,400)
-        self.field(form,'rack_start_angle','First angle (°)',-180,180)
-        self.field(form,'rack_angle_step','Angle step (°)',.1,90)
-        stations=layout.matrix(self,'Station coordinates (mm)',('X','Y','Z'),[
-            ('Cell',[('cell_x',-400,400),('cell_y',-400,400),('cell_z',-100,300)]),
-            ('Rinse',[('rinse_x',-400,400),('rinse_y',-400,400),('rinse_z',-100,300)])])
-        rotation=self.settings_group('Tool',[('safe_z','Travel Z (mm)',-100,300),('tool_r','Carrier rotation (°)',-90,90)])
-        side=QWidget()
-        side_layout=QVBoxLayout(side)
-        side_layout.setContentsMargins(0,0,0,0)
-        side_layout.addWidget(stations)
-        side_layout.addWidget(rotation)
-        side_layout.addWidget(self.note('Cell Z sets seating depth. Rinse Z sets dip depth. Arc pitch is radial and angles increase from +X to +Y.'))
-        layout.columns(robot,rack_positions,side)
-
-        self.module_teach=QGroupBox('Teach modular racks')
-        teaching=QFormLayout(self.module_teach)
-        form.takeRow(self.fields['rack_z']).labelItem.widget().deleteLater()
-        rotation.layout().addRow('Rack grip Z (mm)',self.fields['rack_z'])
-        teaching.addRow(self.note('With a homed arm, position the tool at A1, then A4. Capture each pose in order. This aligns every module and both stations.'))
-        teaching.addRow(button('1   Capture A1',lambda:self.capture_reference(1)))
-        teaching.addRow(button('2   Align from A4',lambda:self.capture_reference(4)))
-        teaching.addRow(self.note('Verify cell, rinse and Travel Z separately. Use Manual robot to teach the stations.'))
-        # Share the grip field between layouts without duplicating its value.
-        robot.itemAt(0).layout().insertWidget(0,self.module_teach,1,Qt.AlignmentFlag.AlignTop)
-        motion=layout.section(tabs,'Motion')
-        layout.columns(motion,self.settings_group('Transfers',[
-            ('route_simplification','Route simplification'),('continuous_motion','Continuous motion (queued)'),
-            ('robot_direct_speed','Direct Cartesian speed (100% ratio)'),
-            ('robot_velocity','Velocity setting',.1,100),('robot_acceleration','Acceleration setting',.1,100)]),
-            self.settings_group('Completion && gripping',[
-            ('motion_timeout','Motion timeout (s)',1,120),('home_timeout','Homing timeout (s)',20,180),
-            ('position_tolerance','XYZ tolerance (mm)',.05,5),('rotation_tolerance','R tolerance (°)',.1,5),
-            ('grip_dwell','Gripper dwell (s)',.1,10)]))
-        motion.addWidget(self.note('Route simplification checks shortcuts with the controller. Continuous motion queues horizontal moves and can still slow at corners. Lifts, descents and gripping finish separately. Velocity and acceleration are SDK settings.'))
-
-        plans=layout.section(tabs,'Layouts && presets')
-        self.plan_feedback=self.note('')
-        self.clear_plan_button=button('Remove plan · straight transfers',self.clear_transfer_plan)
-        self.preset_button=button('Compact rehearsal from current pose',self.compact_rehearsal_preset)
-        self.screening_preset_button=button('32-electrode screening preset',self.apply_screening_preset)
-        plans.addLayout(layout.line(button('Find a working layout…',self.open_layout_wizard,True),self.clear_plan_button))
-        plans.addWidget(self.plan_feedback)
-        plans.addLayout(layout.line(self.preset_button,self.screening_preset_button))
-        plans.addWidget(self.note('Compact uses the live pose as slot 1 with 10 mm offsets and a 5 mm lift for an empty gripper. Screening uses two arcs of 16 at radii 210 and 250 mm and disables application bounds. Both presets clear readiness without moving the robot.'))
-
-        ready=layout.section(tabs,'Readiness')
-        self.review_route=button('Check planned route · no motion',lambda:self.submit('check_route'))
-        ready.addLayout(layout.line(self.review_route,button('Review readiness',self.show_readiness)))
-        ready.addWidget(self.settings_group('Hardware batch readiness',[
-            ('calibrated','Station poses and paths calibrated'),('fixture_verified','Gripper, seating and dry contact verified')]))
-        ready.addWidget(self.note('Verify physical clearance, pickup and electrical contact before marking ready. Reported position alone cannot confirm them.'))
-        for key,tip in {
-            'rack_columns':'Slots increase along +X across this many columns, then advance one pitch along +Y.',
-            'rack_pitch':'Center-to-center distance between adjacent rack slots in X and Y.',
-            'rack_z':'Reported robot tool Z when gripping; not the electrode tip height.',
-            'cell_z':'Reported robot tool Z when seating/retrieving the carrier.',
-            'rinse_z':'Reported robot tool Z at the bottom of each rinse dip.',
-            'safe_z':'Absolute tool Z for horizontal transfers; must be above every station approach Z.',
-            'tool_r':'Rotation about vertical Z, applied at every station; it does not tilt the electrode.',
-            'position_tolerance':'Maximum XYZ distance error accepted after queue completion.',
-            'rotation_tolerance':'Maximum R angle error accepted after queue completion.',
-        }.items(): self.fields[key].setToolTip(tip)
-        home=layout.section(tabs,'Home')
-        home.addWidget(self.settings_group('Home destination',[
-            ('home_x','X (mm)',-400,400),('home_y','Y (mm)',-400,400),
-            ('home_z','Z (mm)',-400,400),('home_r','R (°)',-90,90)]))
-        home.addWidget(self.note('Only Home robot starts the controller homing routine. The target is its final pose. The firmware controls the path. Clear fixtures and secure any electrode first. A stop or alarm clear still requires homing.'))
-        home.addLayout(layout.line(button('Use current homed pose',self.copy_home),button('Restore 200, 0, 0, 0',lambda:self.set_home((200,0,0,0)))))
-        tabs,self.workspace_feedback,self.workspace_diagram,_=self.calibration_tab('Workspace')
-        self.workspace_sections=tabs
-        bounds=layout.section(tabs,'Bounds && checks')
-        self.workspace_scroll=tabs.widget(0)
-        limits=layout.matrix(self,'Workspace limits (mm)',('Minimum','Maximum'),[
-            (axis.upper(),[(f'workspace_{axis}_min',-400,400),(f'workspace_{axis}_max',-400,400)]) for axis in 'xyz'
-        ]+[('Radius',[('workspace_radius_min',0,400),('workspace_radius_max',1,400)])])
-        self.field(None,'workspace_enabled','Enforce configured bounds')
-        enabled=self.fields['workspace_enabled']
-        enabled.setText('Enforce configured bounds')
-        limits.layout().addWidget(enabled,5,0,1,3)
-        checks=self.settings_group('Controller && fixtures',[
-            ('controller_preflight','Check controller pose limits'),
-            ('reuse_route_check','Reuse once within 2 min while stationary'),
-            ('conservative_queries','Slow probing (0.5 s + 2 s every 50)'),
-            ('reachability_step','Sample spacing (mm)',1,50),
-            ('motion_stall_timeout','No-progress timeout (s)',1,60),
-            ('rinse_beaker_diameter','Rinse beaker diameter (mm)',10,250)])
-        layout.columns(bounds,limits,checks)
-        self.route_check=button('Check planned route · no motion',lambda:self.submit('check_route'),True)
-        bounds.addLayout(layout.line(self.route_check,button('Workspace explorer…',self.open_workspace_explorer)))
-        bounds.addWidget(self.note('Application bounds are optional. Controller checks sample reachable poses and cannot detect obstacles. Disabling checks reduces protection.'))
-        mapped=layout.section(tabs,'Workspace map')
-        self.map_feedback=self.note('No controller workspace map applied.')
-        mapped.addWidget(self.map_feedback)
-        self.fit_rack_button=button('Fit rack within map…',self.preview_rack_fit)
-        self.clear_map_button=button('Remove saved map',self.clear_workspace_map)
-        mapped.addLayout(layout.line(button('Workspace explorer…',self.open_workspace_explorer),self.fit_rack_button,self.clear_map_button))
-        mapped.addWidget(self.note('Connect and home to scan. Maps are advisory. Verify the planned route again after adjusting the layout.'))
-
-        cell=self.settings_tab('Cell && carrier')
-        dimensions=QWidget()
-        dims=QVBoxLayout(dimensions)
-        dims.setContentsMargins(0,0,0,0)
-        dims.addWidget(layout.pairs(self,'Beaker && cap (mm)',[('beaker_diameter', 'Body diameter'), ('beaker_height', 'Beaker height'), ('rim_diameter', 'Measured rim diameter'), ('cap_clearance', 'Diametral clearance'), ('cap_wall', 'Skirt wall'), ('cap_thickness', 'Plate thickness'), ('skirt_depth', 'Skirt depth'), ('re_hole', 'RE opening'), ('ce_hole', 'CE opening'), ('port_offset', 'RE/CE offset')]))
-        dims.addWidget(layout.pairs(self,'Carrier && guide (mm)',[('rod_diameter', 'Rod diameter'), ('rod_length', 'Rod length'), ('shoulder_diameter', 'Shoulder diameter'), ('tip_below_shoulder', 'Tip below shoulder'), ('immersion', 'Target immersion'), ('we_clearance', 'WE clearance'), ('funnel_diameter', 'Guide mouth')]))
-        dims.addStretch()
-        self.sketch=CapSketch(self.s)
-        self.sketch.setMinimumWidth(280)
-        cap=QHBoxLayout()
-        cap.addWidget(dimensions,2)
-        cap.addWidget(self.sketch,1)
-        cell.addLayout(cap)
-        cell.addLayout(layout.line(button('Update sketch',self.update_sketch),button('Export STL + OpenSCAD…',self.export_cap,True)))
-        cell.addWidget(self.note('Nominal 100 mL beaker · Ø50 × 70 mm. Measure the rim before printing. The vented cap needs separate RE/CE collars and contacts.'))
-
-        tabs,self.rack_feedback,self.rack_diagram,panel=self.calibration_tab('Rack design',RackDiagram)
-        self.rack_sections=tabs
-        design=QFormLayout()
-        self.combo_field(design,'rack_design','Design',[('Blind sockets','socket'),('Modular lattice','lattice')])
-        self.rack_export=button('Export printing files…',self.export_rack,True)
-        self.lattice_preset=button('Use lattice && adjust spacing',self.use_lattice)
-        tools=QHBoxLayout()
-        tools.addLayout(design)
-        tools.addWidget(self.lattice_preset)
-        tools.addStretch()
-        tools.addWidget(self.rack_export)
-        panel.insertLayout(0,tools)
-        socket=layout.section(tabs,'Sockets')
-        holder=layout.section(tabs,'Pickup holder')
-        deck=layout.section(tabs,'Top support')
-        feet=layout.section(tabs,'Feet && printer')
-        guide=layout.section(tabs,'Assembly notes')
-        self.rack_scroll=tabs.widget(0)
-        self.socket_group=layout.pairs(self,'Legacy blind-socket rack (mm)', [('rack_socket_clearance','Socket diametral clearance',.1,3),('rack_socket_depth','Blind socket depth',1,200),('rack_post_height','Socket post height',2,250),('rack_socket_wall','Socket wall thickness',2,20),('rack_base_thickness','Base thickness',2,30),('rack_margin','Base edge margin',1,30)])
-        self.holder_group=layout.pairs(self,'Pickup holder (mm)', [('holder_diameter','Grip body diameter',10,60),('holder_height','Grip body height',8,60),('holder_flange_diameter','Upper flange diameter',12,80),('holder_flange_thickness','Flange thickness',2,15),('holder_rod_depth','Rod socket depth',3,55),('holder_rod_clearance','Rod diametral clearance',.1,2),('holder_pad_diameter','Contact-pad recess diameter',2,30),('holder_pad_depth','Contact-pad recess depth',.2,8),('holder_wire_diameter','Wire passage diameter',.5,8),('holder_set_screw_diameter','Set-screw pilot diameter',1,6)])
-        self.lattice_group=layout.pairs(self,'Top support and free-hanging rod (mm)', [('rack_holder_clearance','Holder recess clearance',.1,3),('rack_seat_depth','Holder locating depth',.5,10),('rack_deck_thickness','Top thickness',4,20),('rack_seat_wall','Seat outer wall',2,10),('rack_rib_width','Connecting rib width',4,20),('rack_hanging_length','Rod below holder bottom',5,200),('rack_tip_clearance','Tip clearance above bench',5,50),('rack_gripper_gap','Extra gap beyond flange',2,50)])
-        self.module_group=layout.pairs(self,'Reusable parts and printer', [('rack_module_slots','Maximum slots per top module',1,12),('rack_peg_diameter','Foot peg diameter (mm)',3,8),('rack_peg_clearance','Peg socket clearance (mm)',.1,1.5),('rack_peg_length','Peg insertion length (mm)',1,6),('rack_foot_base','Foot base thickness (mm)',2,10),('rack_foot_column_diameter','Foot column diameter (mm)',6,16),('rack_foot_mount_hole','Foot fixing hole (mm)',2,4),('rack_printer_width','Printer usable width (mm)',40,500),('rack_printer_depth','Printer usable depth (mm)',40,500)])
-        socket.addWidget(self.socket_group)
-        holder.addWidget(self.holder_group)
-        deck.addWidget(self.lattice_group)
-        feet.addWidget(self.module_group)
-        guide.addWidget(self.note('Rack coordinates and columns come from Robot calibration. Export includes complete rows through the last selected slot. Adjust spacing widens pitch or angle as needed and clears readiness without moving the robot.'))
-        guide.addWidget(self.note('Hanging length must include the rod below the holder and any extra tip projection. Teach the actual gripping Z after assembly. Check holder compatibility with the cell cap and probe bracket separately.'))
-        guide.addWidget(self.note('Print a fit trial first. Modular tops, feet and holders export separately. Secure each module to the bench. Reuse depends on matching dimensions and interfaces. Supply the contact, wire and retaining screw separately.'))
-
-        qc=self.settings_tab('Quality checks')
-        pickup=self.settings_group('Pickup image · hardware only',[
-            ('record_images','Save handling photos'),('camera_check','Compare pickup and retrieval'),('pickup_reference','Reference PNG'),
-            ('image_limit','Mean grayscale limit (0–255)',0,255)])
-        pickup.layout().addRow(button('Select reference image…',self.choose_reference))
-        pickup.layout().addRow(button('Calibrate images…',self.vision))
-        pickup.layout().addRow(self.note('Drag a region in Calibrate images. Compare known good and empty grips. A match cannot prove retention.'))
-        ocp=self.settings_group('Potential screening · OCP first',[
-            ('ocp_check','Stop on unstable or out-of-range OCP'),('ocp_min','Minimum (V)',-3,3),
-            ('ocp_max','Maximum (V)',-3,3),('ocp_span','Final-third span limit (V)',.001,6,3)])
-        ocp.layout().addRow(self.note('Use chemistry-specific limits. OCP cannot establish electrical continuity.'))
-        layout.columns(qc,pickup,ocp)
-        qc.addLayout(layout.line(button('Review unresolved electrode location',self.recover_location)))
-        qc.addWidget(self.note('Failed checks stop the run without recovery movement.'))
-        from .platform_ui import PlatformEditor
-        self.platform_editor=PlatformEditor(self)
-        pages=[self.settings_tabs.widget(i) for i in range(7)]
-        self.settings_tabs.clear()
-        self.advanced=QTabWidget()
-        self.measurement=QTabWidget()
-        for i,title in ((3,'Workspace'),(4,'Cell && carrier'),(5,'Rack design')):
-            self.advanced.addTab(pages[i],title)
-        self.measurement.addTab(pages[1],'Defaults')
-        self.measurement.addTab(pages[6],'Quality checks')
-        for page,title in ((self.platform_editor,'Platform'),(pages[2],'Calibration'),(pages[0],'Devices'),
-                           (self.measurement,'Measurement'),(self.advanced,'Advanced')):
-            self.settings_tabs.addTab(page,title)
-        self.settings_tabs.setCurrentIndex(0)
-        for field in w.findChildren(QWidget):
-            if self.platform_editor.isAncestorOf(field): continue
-            if isinstance(field,(QSpinBox,QDoubleSpinBox)):
-                field.setFixedWidth(max(110,field.minimumSizeHint().width()))
-            elif isinstance(field,QLineEdit) and not isinstance(field.parentWidget(),(QSpinBox,QDoubleSpinBox)):
-                field.setMaximumWidth(290)
-            elif isinstance(field,QComboBox):
-                field.setMaximumWidth(max(145,field.sizeHint().width()))
-            elif isinstance(field,QPushButton):
-                field.setSizePolicy(QSizePolicy.Policy.Maximum,QSizePolicy.Policy.Fixed)
-            elif isinstance(field,QGroupBox) and isinstance(field.layout(),QFormLayout):
-                field.layout().setContentsMargins(14,20,14,10)
-                field.layout().setVerticalSpacing(4)
-                field.layout().setHorizontalSpacing(10)
 
     def commission(self):
         if not hasattr(self,'guide'):
@@ -915,7 +530,6 @@ class Window(QMainWindow):
         if not state['robot']:
             self.current_pose=None
             for diagram in (self.calibration_diagram,self.workspace_diagram,self.experiment_tracker,self.manual_tracker): diagram.set_pose(None)
-        hardware=self.mode.currentData()=='hardware'
         self.robot_status.setText('Robot · '+('connected' if state['robot'] else 'disconnected')+(' · homed' if state['homed'] else ''))
         self.pot_status.setText('Potentiostat · '+state.get('potentiostat_name','Disconnected'))
         gripper_labels={'closed':'closed · pump on / electrode may be held','released':'released · pump off','fully_open':'fully open · pump on','unknown':'unknown'}
@@ -1258,16 +872,16 @@ class Window(QMainWindow):
     def on_result(self,folder,status):
         self.output=Path(folder) if folder else None; self.state.setText(status.capitalize()); self.statusBar().showMessage(f'Run {status} · {folder}')
         if self.output:
-            summary=json.loads((self.output/'summary.json').read_text())
-            events=json.loads((self.output/'events.json').read_text())
-            count=sum(r['completed'] for r in summary['measurements'].values())
+            summary=read_summary(self.output)
+            events=read_events(self.output)
+            count=sum(r.get('completed') is True for r in summary.get('measurements',{}).values())
             done=sum(e['state']=='done' for e in events)
-            issues=[e['detail'].splitlines()[0] for e in events if e['state'] in ('failed','stopped','cleanup_error')]
+            issues=[e['detail'].partition('\n')[0] for e in events if e['state'] in ('failed','stopped','cleanup_error')]
             checks=sum(e['state'] in ('qc','vision') for e in events)
             suffix=issues[0] if issues else f"{checks} quality check{'s' if checks!=1 else ''} recorded"
             returned=f"{done} return{'s' if done!=1 else ''}"
             acquired=f"{count} complete trace{'s' if count!=1 else ''}"
-            self.outcome.setText(f"{summary['mode']} · {status}   ·   {returned}   ·   {acquired}   ·   {suffix}")
+            self.outcome.setText(f"{summary.get('mode', self.s.mode)} · {status}   ·   {returned}   ·   {acquired}   ·   {suffix}")
             self.outcome.setStyleSheet('color:'+('#08796f' if status=='completed' else '#ac4128'))
             self.outcome.show()
             self.history.refresh()
@@ -1448,6 +1062,8 @@ class Window(QMainWindow):
         else: event.accept()
 
 def main():
+    from .diagnostics import configure
+    configure(ROOT)
     app=QApplication(sys.argv); app.setStyle('Fusion'); app.setStyleSheet(STYLE)
     window=Window(); window.show(); sys.exit(app.exec())
 

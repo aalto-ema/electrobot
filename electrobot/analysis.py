@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 import numpy as np
 from .config import Settings
+from .records import read_summary
 from .protocols import methods
 
 
@@ -18,10 +19,9 @@ class Options:
 
 
 def descriptors(folder):
-    summary=folder/'summary.json'
-    if not summary.exists():return
+    data=read_summary(folder)
+    if not data:return
     s=Settings(**json.loads((folder/'settings.json').read_text()))
-    data=json.loads(summary.read_text())
     for name,r in sorted(data.get('measurements',{}).items()):
         path=folder/(name+'.csv')
         if not (r.get('completed') and path.is_file() and path.parent==folder):continue

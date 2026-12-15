@@ -145,7 +145,8 @@ def preview(meshes):
     from PySide6.QtWidgets import QApplication
     from PySide6.QtSvg import QSvgRenderer
     from PySide6.QtGui import QImage, QPainter
-    app = QApplication.instance() or QApplication([])
+    # Keep Qt alive until rendering finishes.
+    _app = QApplication.instance() or QApplication([])
     img = QImage(1200, 570, QImage.Format.Format_ARGB32)
     img.fill(0xffffffff)
     painter = QPainter(img)

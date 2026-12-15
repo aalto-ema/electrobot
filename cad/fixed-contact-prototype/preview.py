@@ -7,7 +7,8 @@ from electrobot.fixed_contact_cad import parts, metal_parts, interface, cylinder
 
 
 def render_panels(panels, target, title, subtitle):
-    app = QApplication.instance() or QApplication([])
+    # Keep Qt alive until rendering finishes.
+    _app = QApplication.instance() or QApplication([])
     image = QImage(1500, 1160, QImage.Format_RGB32); image.fill(QColor('#f4f7fa'))
     p = QPainter(image); p.setRenderHint(QPainter.Antialiasing)
     font = QFont('Arial'); font.setPixelSize(30); p.setFont(font); p.setPen(QColor('#253d50'))

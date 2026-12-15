@@ -192,7 +192,8 @@ class RobotTracker(QWidget):
             ymin,ymax=min(v[1] for v in coords),max(v[1] for v in coords)
             spanx=max(40,xmax-xmin+20); spany=max(40,ymax-ymin+20)
             scale=min(max(1,r.width()-24)/spanx,max(1,r.height()-20)/spany)
-            def xy(x,y): return QPointF(r.center().x()+(x-(xmin+xmax)/2)*scale,r.center().y()-(y-(ymin+ymax)/2)*scale)
+            def xy(x, y, center=r.center(), xmid=(xmin+xmax)/2, ymid=(ymin+ymax)/2, zoom=scale):
+                return QPointF(center.x()+(x-xmid)*zoom, center.y()-(y-ymid)*zoom)
             p.setPen(QPen(QColor('#d6e0e5'),1)); p.drawRect(r)
             p.save(); p.setClipRect(r)
             if axis=='z':

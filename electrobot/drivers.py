@@ -5,7 +5,7 @@ import math
 import sys
 import time
 from .engine import Cancelled
-from .robot_checks import TargetRejected,segment_samples,response_params,alarm_codes,alarm_description
+from .robot_checks import CheckedRoute,TargetRejected,segment_samples,response_params,alarm_codes,alarm_description
 
 CURRENT_RANGES={.001:'1nA',.01:'10nA',.1:'100nA',1:'1uA',10:'10uA',100:'100uA',1000:'1mA',10000:'10mA'}
 
@@ -32,6 +32,7 @@ class DobotRobot:
         self._planning_queue_paused=False
         self._last_limit_query=0.0
         self._verified=None
+        self._alarm_gaps=0
         self._queries=0
         self._applied_speed=None
         self._checked=set(); self._check_control=None
@@ -51,7 +52,10 @@ class DobotRobot:
             raw=self.arm.cmds.get_alarms_state(); codes=alarm_codes(raw)
         except Exception as exc:
             self._verified=None
+            self._alarm_gaps+=1
             self.diagnostic(alarm_raw=raw,alarm_monitor='unavailable: '+str(exc)); return None
+        if codes:
+            self._verified=None
         self.diagnostic(alarms=codes,alarm_raw=raw,alarm_monitor='available')
         return codes
     def check_alarms(self):
@@ -127,36 +131,70 @@ class DobotRobot:
         if type(limited) is not bool: raise ValueError('Missing boolean isLimited in controller response')
         self.check_alarms()
         return limited
-    def preflight_route(self,route):
-        from .layout_planner import signature
-        previous_check,self._verified=self._verified,None
-        self._queries=0
-        self._checked.clear(); self._check_control=self.control
-        actual=self.pose()
-        key=(signature(self.s),tuple(actual[k] for k in ('x','y','z','r')),self.s.conservative_queries)
-        if (self.s.reuse_route_check and self.s.controller_preflight and self.homed and previous_check
-                and previous_check[0]==key and time.monotonic()-previous_check[1]<120):
-            self._checked.update(previous_check[2])
-        reused=self._checked.copy()
-        started=time.monotonic()
-        self.diagnostics.update(query_count=0,reused_samples=0,last_query_pose=None)
-        self.diagnostic(rejected_pose=None,phase='route validation: before queries')
+    def preflight_route(self, route, *, purpose="check"):
+        """Hand off one successful stationary check to the next matching rehearsal."""
+        from .library import export_part
+
+        saved, self._verified = self._verified, None
+        self._queries = 0
+        self._checked.clear()
+        self._check_control = self.control
+        started = time.monotonic()
+        gaps = self._alarm_gaps
+        self.control.check()
+        self.diagnostic(query_count=0, reused_samples=0, last_query_pose=None,
+                        rejected_pose=None, phase="route validation: before queries",
+                        preflight="Validating route from the reported pose")
         self.check_alarms()
-        previous=route[0][1]
-        for i,(label,target) in enumerate(route):
-            self.diagnostic(phase='route validation: checking '+label,preflight=f'Checking {i+1}/{len(route)}: {label}',target=dict(zip(('x','y','z','r'),target)))
-            for sample in segment_samples(previous,target,self.s.reachability_step):
-                reused.discard(tuple(round(v,6) for v in sample))
-                self.check_pose(sample,label)
-            self.diagnostic(phase='route validation: after '+label)
+        pose = self.pose()
+        actual = tuple(pose[k] for k in "xyzr")
+        route = tuple((label, tuple(target)) for label, target in route)
+        station = export_part(self.s, "Station")["values"]
+        eligible = (self.s.controller_preflight and self.homed and not self.holding
+                    and self._alarm_gaps == gaps and actual == route[0][1])
+        if eligible and saved and saved.matches(station, route, actual):
+            short_repeat = self.s.reuse_route_check and time.monotonic() - saved.completed < 120
+            if purpose == "rehearsal" or short_repeat:
+                self._checked.update(saved.samples)
+
+        # Re-evaluate every local bound and cancellation point. A matching route needs
+        # only live boundary checks, without a GUI update and device RPC per waypoint.
+        reuse = bool(self._checked)
+        previous = route[0][1]
+        for i, (label, target) in enumerate(route):
+            if not reuse:
+                self.diagnostic(phase="route validation: checking " + label,
+                                preflight=f"Checking {i+1}/{len(route)}: {label}",
+                                target=dict(zip("xyzr", target)))
+            for sample in segment_samples(previous, target, self.s.reachability_step):
+                self.check_pose(sample, label)
+            if not reuse:
+                self.diagnostic(phase="route validation: after " + label)
+                self.check_alarms()
+            previous = target
+
+        self.control.check()
+        if reuse:
+            self.diagnostic(phase="route validation: confirming previous check")
             self.check_alarms()
-            previous=target
-        self._checked.difference_update(reused)
-        if self.s.controller_preflight and self.homed and self.diagnostics.get('alarm_monitor')=='available' and not previous_check and self.s.reuse_route_check:
-            self._verified=(key,time.monotonic(),self._checked.copy())
-        self.diagnostic(preflight_seconds=round(time.monotonic()-started,3),
-                        reused_samples=len(self._checked)-self._queries)
-        self.diagnostic(fault='',stationary_rejection=False,preflight=('Controller sampled route passed; not a collision check' if self.s.controller_preflight else 'Controller check disabled; application bounds '+('enabled' if self.s.workspace_enabled else 'disabled')))
+            self.control.check()
+        if self.s.controller_preflight:
+            result = "Route passed · reach only"
+            if reuse:
+                result += " · reused setup check"
+            elif purpose == "check" and eligible and self._alarm_gaps == gaps:
+                self._verified = CheckedRoute(station, route, frozenset(self._checked),
+                                              time.monotonic())
+                result += " · saved for one matching rehearsal"
+        else:
+            bounds = "enabled" if self.s.workspace_enabled else "disabled"
+            result = "Controller check disabled; application bounds " + bounds
+        reused = len(self._checked) - self._queries
+        self.diagnostic(preflight_seconds=round(time.monotonic()-started, 3),
+                        reused_samples=reused, fault="", stationary_rejection=False,
+                        preflight=result)
+        return reused
+
     def _apply_speed(self):
         speed=(self.s.robot_velocity,self.s.robot_acceleration,self.s.robot_direct_speed)
         if speed!=self._applied_speed:
@@ -192,10 +230,14 @@ class DobotRobot:
             self.arm=None; raise
     def pose(self):
         if self.arm is None: raise RuntimeError('Connect the robot first')
-        pose=self.arm.get_pose()
-        if not all(math.isfinite(float(pose[k])) for k in ('x','y','z','r')):
-            raise RuntimeError('Robot returned an invalid pose')
-        if self._verified and tuple(pose[k] for k in ('x','y','z','r'))!=self._verified[0][1]:
+        try:
+            pose=self.arm.get_pose()
+            if not all(math.isfinite(float(pose[k])) for k in ('x','y','z','r')):
+                raise RuntimeError('Robot returned an invalid pose')
+        except Exception:
+            self._verified=None
+            raise
+        if self._verified and tuple(pose[k] for k in 'xyzr')!=self._verified.origin:
             self._verified=None
         self.diagnostic(actual=dict(pose)); self.pose_callback(pose); return pose
     def _wait_index(self,index,timeout,target=None,feed=None):
@@ -389,12 +431,14 @@ class DobotRobot:
             raise
 
     def grip(self,closed):
+        self._verified=None
         self.control.check()
         self.arm.effector.grip(bool(closed),enable=bool(closed),queued=False)
         self.holding=bool(closed)  # Commanded state; not a pickup sensor.
         self.gripper_state='closed' if closed else 'released'
         self.control.wait(self.s.grip_dwell)
     def open_fully(self):
+        self._verified=None
         self.control.check()
         self.arm.effector.grip(False,enable=True,queued=False)
         self.holding=False; self.gripper_state='fully_open'

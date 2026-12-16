@@ -847,7 +847,7 @@ step(
 )
 step(
     "3    Compare checks",
-    "**Check layout from Home** tests the model from the configured Home. **Check planned route · no motion** requires an idle connected, homed hardware robot. It starts at the reported pose. Select the real queue and check again after any changes. Neither tests the firmware’s homing sweep.",
+    "**Check layout from Home** tests the model. **Check planned route · no motion** samples from the homed, idle robot’s pose. The next rehearsal automatically reuses a pass once on the same connection, with unchanged pose, station and route. Activity shows reuse. Check homing clearance separately.",
 )
 grid(
     [165],
@@ -855,13 +855,13 @@ grid(
 Check controller pose limits|Queries supported firmware. Disabling skips this protection.
 Sample spacing|Smaller distances mean more queries along each segment.
 Slow probing|Adds 0.5 s spacing and 2 s every 50 queries.
-Reuse once within 2 min|One repeat with matching pose and setup on the same connection.
+Reuse once within 2 min|Optional for a repeat check or run. Rehearsal needs no toggle.
 No-progress timeout|Limits waiting when a commanded move ceases making progress.
 Rinse beaker diameter|Legacy layout footprint. Modular diameter lives under Platform.""",
 )
 note(
     "What a pass means",
-    "Sampling cannot rule out issues between samples, at a joint limit or around cables. Reuse still checks alarms. Neither slower queries nor reuse is a proven fix for alarm 100.",
+    "Motion, gripper commands, faults or lost feedback cancel reuse. Live alarm and bounds checks remain. Sampling cannot rule out collisions or joint limits. Alarm 100 remains unresolved.",
 )
 end()
 page(

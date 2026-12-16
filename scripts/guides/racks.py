@@ -626,7 +626,7 @@ step(
 )
 step(
     "5    Start with one dummy",
-    "Verify the readiness items before ticking them. Save the verified configuration. Rehearse one dry slot at a time under supervision. Stop on interference or an alarm. Repeat the controller check and rehearsal for the intended queue before adding liquid or starting a measurement.",
+    "Verify readiness, save and supervise one dry slot. Rehearsal reuses the check once if the connection, pose, station and queue match. Stop on interference or an alarm. Check and rehearse the intended queue before adding liquid or measuring.",
 )
 link(
     "Open the illustrated first-run tutorial for teaching and commissioning",

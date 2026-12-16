@@ -52,9 +52,16 @@ with tempfile.TemporaryDirectory() as d,patch.object(worker_module,'DobotRobot',
     assert 'Preset not applied' in w.calibration_feedback.text()
     w.update_calibration_feedback()
     w.fields['electrodes'].setValue(1); w.fields['settle'].setValue(0); w.fields['rinse_dwell'].setValue(0); w.fields['grip_dwell'].setValue(.1)
+    w.submit('check_route'); idle()
+    setup_queries=w.robot_diagnostics['query_count']
+    assert 'saved for one matching rehearsal' in w.robot_diagnostics['preflight']
+    assert setup_queries>0 and not w.fields['reuse_route_check'].isChecked()
     w.fields['calibrated'].setChecked(True); w.fields['fixture_verified'].setChecked(True)
     w.refresh_controls(); assert w.rehearse.isEnabled() and not w.start.isEnabled()
     w.rehearse.click(); idle(); assert w.state.text()=='Completed'
+    assert w.robot_diagnostics['query_count']==0
+    assert w.robot_diagnostics['reused_samples']==setup_queries
+    assert 'Reused setup route check' in w.log.toPlainText()
     assert not w.device_state['potentiostat']
     assert not list(w.output.glob('*.csv'))
     assert json.loads((w.output/'summary.json').read_text())['run_type']=='robot_rehearsal'

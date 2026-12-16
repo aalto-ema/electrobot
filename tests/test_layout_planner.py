@@ -76,11 +76,14 @@ class PlannerTests(unittest.TestCase):
                 self.assert_horizontal=all(p[2]==self.s.safe_z and p[3]==self.s.tool_r for p in points)
                 assert self.assert_horizontal
                 super().transfer(points)
-            def preflight_route(self,route): self.checked=route
+            def preflight_route(self,route,*,purpose):
+                self.purpose=purpose
+                self.checked=route
         c=ImmediateControl(); robot=RecordingRobot(s,c)
         with tempfile.TemporaryDirectory() as d:
             _,status=Experiment(s,c,lambda e:None,lambda *a:self.fail('Rehearsal measured'),d,robot=robot,rehearsal=True).run()
         self.assertEqual(status,'completed')
+        self.assertEqual(robot.purpose,"rehearsal")
         self.assertTrue(robot.transfers)
         self.assertEqual(robot.moves,[p for _,p in robot.checked[1:]])
 

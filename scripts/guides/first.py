@@ -493,7 +493,7 @@ shot(
 )
 step(
     "4    Rehearse with the dummy",
-    "The screenshot shows a disconnected system. Once homed, tick each readiness box only after verifying it. Save the configuration. Click **Experiment → Robot rehearsal**. Observe pickup, slide, release, retrieval, dips and return. Stop if anything binds, slips or comes close to an obstruction.",
+    "Tick only verified readiness boxes and save. Click **Experiment → Robot rehearsal**. With the same connection, pose, setup and queue, it reuses the check once. Watch pickup, slide, release, retrieval, dips and return. Stop if anything binds, slips or nears an obstruction.",
 )
 step(
     "5    Run the approved CV",

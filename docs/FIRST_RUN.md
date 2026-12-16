@@ -191,7 +191,7 @@ On **Experiment**, select slot 1 and one electrode. Open **Settings → Calibrat
 ![Hardware readiness controls before connection. The route button activates after connection and homing.](first-run/readiness.png)
 
 **4    Rehearse with the dummy**
-The screenshot shows a disconnected system. Once homed, tick each readiness box only after verifying it. Save the configuration. Click **Experiment → Robot rehearsal**. Observe pickup, slide, release, retrieval, dips and return. Stop if anything binds, slips or comes close to an obstruction.
+Tick only verified readiness boxes and save. Click **Experiment → Robot rehearsal**. With the same connection, pose, setup and queue, it reuses the check once. Watch pickup, slide, release, retrieval, dips and return. Stop if anything binds, slips or nears an obstruction.
 
 **5    Run the approved CV**
 With motion stopped, prepare the cell and rinse, place the real electrode in A1 and verify the working, reference and counter leads. Connect the EmStat4S LR by USB and click **Connect potentiostat** on Experiment. Enter the lab-approved potential limits, scan rate and cycle count. Verify the reference, step and current range in **Measurement → Defaults**. Recheck readiness after edits.

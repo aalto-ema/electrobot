@@ -366,12 +366,17 @@ class Experiment:
                 if hasattr(robot, "prepare_transfers"):
                     robot.prepare_transfers(tuple(initial[k] for k in ("x", "y", "z", "r")))
                     save_json(folder / "settings.json", asdict(s))
-                emit(
-                    "preflight", "Checking planned lift, transfer and station poses without moving"
+                emit("preflight", "Validating route from the current robot position")
+                reused = robot.preflight_route(
+                    route if s.platform else s.planned_route(tuple(initial[k] for k in "xyzr")),
+                    purpose="rehearsal" if self.rehearsal else "run",
                 )
-                robot.preflight_route(
-                    route if s.platform else s.planned_route(tuple(initial[k] for k in "xyzr"))
-                )
+                if reused:
+                    emit(
+                        "preflight",
+                        f"Reused setup route check for {reused} poses. Live checks remain active.",
+                        reused_samples=reused,
+                    )
             if self.rehearsal:
                 emit(
                     "rehearsal",

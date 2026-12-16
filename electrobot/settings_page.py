@@ -320,6 +320,10 @@ def build(window):
             ("rinse_beaker_diameter", "Rinse beaker diameter (mm)", 10, 250),
         ],
     )
+    window.fields["reuse_route_check"].setToolTip(
+        "Also allow a matching repeat check or measurement to reuse the result within two "
+        "minutes. Robot rehearsal already reuses a matching setup check once while stationary."
+    )
     layout.columns(bounds, limits, checks)
     window.route_check = button(
         "Check planned route · no motion", lambda: window.submit("check_route"), True

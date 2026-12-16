@@ -1,5 +1,23 @@
 """Non-moving reachability samples and DobotLink alarm response decoding."""
+from dataclasses import dataclass
 import math
+
+
+@dataclass(frozen=True)
+class CheckedRoute:
+    """One completed controller check, owned by a single connected driver."""
+
+    station: dict
+    route: tuple
+    samples: frozenset
+    completed: float
+
+    @property
+    def origin(self):
+        return self.route[0][1]
+
+    def matches(self, station, route, actual):
+        return self.origin == actual and self.route == route and self.station == station
 
 
 class TargetRejected(RuntimeError,ValueError):

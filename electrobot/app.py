@@ -730,7 +730,12 @@ class Window(QMainWindow):
         self.readiness.setToolTip('\n'.join(issues))
         self.start.setToolTip('\n'.join(issues) or 'Start with preflight')
         self.rehearse.setEnabled(idle and ready and not d.get('holding',False) and d.get('robot',False))
-        self.rehearse.setToolTip('Run pickup, release in cell, rinse and return with the gripper active; no potentiostat required. Uses settling time as the brief cell wait.')
+        self.rehearse.setToolTip(
+            "Run pickup, cell release, rinse and return with the gripper active. "
+            "Uses settling time for the cell wait. No potentiostat required.\n"
+            "Hardware automatically reuses one successful setup check if the connection, "
+            "pose, station and route still match. Otherwise the route is checked again."
+        )
         self.pause.setEnabled(self.running_batch and not hardware and not self._close_pending)
         self.stop.setEnabled(self.busy); self.manual_stop.setEnabled(self.busy or idle and d.get('robot',False))
         self.connect_robot.setEnabled(idle and not d.get('robot',False)); self.connect_pot.setEnabled(idle and not d.get('potentiostat',False)); self.disconnect.setEnabled(idle and (d.get('robot',False) or d.get('potentiostat',False)))

@@ -16,7 +16,7 @@ dated trials, superseded designs, publication plans and unresolved observations.
 
 ## Open decisions
 
-1. **Alarm 100 remains unresolved.** It recurred while the arm was stationary during preflight. One 1,493-query trial passed in 808 s at slower pacing. Confirm repeatability and firmware interpretation before changing default pacing or speed controls. Controller queries do not establish collision clearance.
+1. **Alarm 100 remains unresolved.** It recurred while the arm was stationary during preflight. A November trial passed 1,493 queries at slower pacing. [December checks](commissioning/README.md#2026-12-16-stationary-route-checks) reproduced the alarm at both standard and slower pacing. Confirm repeatability and firmware interpretation before changing default pacing or speed controls. Controller queries do not establish collision clearance.
 2. **Mechanical and electrical commissioning.** Verify the printed rack, holder and cell together with the actual rod length. Test release, contact after release, dry retrieval and rinse clearance before attempting a wet batch. Keep older socket, cap and radial designs available for existing files.
 3. **Measurement evidence.** Verify CV time sources, compare against manual controls, quantify carryover and decide acceptance limits for contact, reference stability and images. A failed check still stops the batch.
 4. **Future work.** Decide whether to support other electrode formats, new techniques or operator-directed continuation after a failure. Validate handling and partial data semantics before adding retries.

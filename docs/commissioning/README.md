@@ -5,6 +5,12 @@ evidence and defaults at the time. Older geometry and software settings may be s
 Record the revision, device and SDK versions, profile, fixture measurements, dummy or real
 electrode, observations and remaining uncertainty for each new bench trial.
 
+## 2026-12-16 stationary route checks
+
+With the Magician Lite connected on macOS, a single-rack trial produced alarm 100 during stationary route validation. The app reported 212 queries at standard pacing during A3 pickup and 441 at conservative pacing during A7 return. Both attempts used 10 mm sampling. The reported tool pose stayed at Home. The alarm appeared at different points and does not establish a geometric limit at either location. Supervised alarm clearing and homing restored the ability to check routes. See [issue #6](https://github.com/aalto-ema/electrobot/issues/6) for the diagnostic proposal.
+
+A more compact eight-seat plan subsequently passed the full stationary controller check with 424 fresh queries, no reused results and slow probing enabled. Its planned peak radius was 335.2 mm. The independent simulated rehearsal completed eight returns. The change in geometry and sample count prevents attributing success to query pacing alone. Only supervised homing moved the real robot during these checks. Fixture alignment, pickup, immersion, cable clearance and physical route execution remain unverified.
+
 ## 2026-12-16 macOS connection error 122
 
 The [App Store build](https://apps.apple.com/us/app/dobotlink/id1504017221?mt=12) 5.5.13 listed the MagicBox USB callout port as unconnected. When Electrobot attempted to open it, macOS logged a sandbox denial for DobotLink reading that device at the same time as two `Magician.ConnectDobot` failures. No competing owner was visible during the follow-up check. This explains those failures. Other instances of error 122 can have different causes.

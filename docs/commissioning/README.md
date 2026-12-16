@@ -5,6 +5,14 @@ evidence and defaults at the time. Older geometry and software settings may be s
 Record the revision, device and SDK versions, profile, fixture measurements, dummy or real
 electrode, observations and remaining uncertainty for each new bench trial.
 
+## 2026-12-16 macOS connection error 122
+
+The [App Store build](https://apps.apple.com/us/app/dobotlink/id1504017221?mt=12) 5.5.13 listed the MagicBox USB callout port as unconnected. When Electrobot attempted to open it, macOS logged a sandbox denial for DobotLink reading that device at the same time as two `Magician.ConnectDobot` failures. No competing owner was visible during the follow-up check. This explains those failures. Other instances of error 122 can have different causes.
+
+The standalone [DobotLab Mac download](https://cdn.release.dobot-robots.com/DobotLink/DobotLink-6.5.0-edu-x86-64-stable.fb1a187b.471740af.202202231720.dmg) is labelled **6.5.0**. Its bundled service identifies itself as **5.13.0**, the service version used successfully in November. The disk image was inspected read-only and macOS accepted the app's notarized signature. No connection or movement was attempted with this download on December 16.
+
+When the robot is idle and the gripper is empty, quit the App Store copy and start only the standalone app. Leave the DobotLink service running. Use **Settings → Devices** and the MagicBox `cu.usbmodem…` port, then **Experiment → Hardware → Connect robot**. Check for live pose feedback before considering any motion. This connection error is separate from controller alarm 100.
+
 ## 2026-12-13 screening workflow
 
 New modular installations start with the four-rack simulation arrangement below. Existing files retain their coordinates. The setup guide, station revision and layout checks are advisory. A completed rehearsal never grants hardware readiness.
